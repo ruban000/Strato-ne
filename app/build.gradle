@@ -56,6 +56,22 @@ android {
         jniLibs.useLegacyPackaging = true
     }
 
+    signingConfigs {
+        release {
+            def keystorePath = System.getenv("RELEASE_KEYSTORE_FILE")
+            def keystorePassword = System.getenv("KEYSTORE_PASSWORD")
+            def keyAliasValue = System.getenv("KEYSTORE_ALIAS")
+            def keyPasswordValue = System.getenv("KEY_PASSWORD") ?: keystorePassword
+
+            if (keystorePath && keystorePassword && keyAliasValue && keyPasswordValue) {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias keyAliasValue
+                keyPassword keyPasswordValue
+            }
+        }
+    }
+
     buildTypes {
         release {
             debuggable true
@@ -67,7 +83,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
             manifestPlaceholders["emulationProcess"] = ":emulationProcess"
         }
 
