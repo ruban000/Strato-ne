@@ -17,9 +17,13 @@ extern "C" JNIEXPORT jint JNICALL Java_org_stratoemu_strato_loader_RomFile_popul
 
     skyline::loader::RomFormat format{static_cast<skyline::loader::RomFormat>(jformat)};
 
-    auto keyStore{std::make_shared<skyline::crypto::KeyStore>(skyline::JniString(env, appFilesPathJstring))};
+    std::shared_ptr<skyline::crypto::KeyStore> keyStore;
     std::unique_ptr<skyline::loader::Loader> loader;
     try {
+        // Key files are user-provided input and parsing them can fail. Keep
+        // construction inside this boundary so malformed keys return a
+        // loader error instead of unwinding through JNI.
+        keyStore = std::make_shared<skyline::crypto::KeyStore>(skyline::JniString(env, appFilesPathJstring));
         auto backing{std::make_shared<skyline::vfs::OsBacking>(fd)};
 
         switch (format) {
