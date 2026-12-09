@@ -63,44 +63,30 @@ jobs:
           fi
           git -C app/libraries/audio-core checkout --detach "${AUDIO_CORE_COMMIT}"
 
-      - name: Restore Gradle Cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            .gradle/configuration-cache
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-
-      - name: Restore CCache
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ${{ runner.os }}-ccache-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-ccache-
-
-      - name: Set up CCache
-        run: |
-          command -v ccache >/dev/null || sudo apt-get install -y ccache
-          ccache --set-config=compression=true
-          ccache --set-config=compression_level=6
-          ccache --max-size="${CCACHE_MAXSIZE}"
-          ccache --show-stats
-
-      - name: Set up Java
+      - name: Set up Java 17 and Gradle cache
         uses: actions/setup-java@v4
         with:
-          java-version: 17
           distribution: temurin
+          java-version: '17'
+          cache: gradle
 
-      - name: Install Ninja Build
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android NDK, CMake and Ninja
         run: |
+          sdkmanager "ndk;${NDK_VERSION}" "cmake;3.22.1"
           sudo apt-get update
           sudo apt-get install -y ninja-build
-          ln -s /usr/bin/ninja .
+          ln -sf "$(command -v ninja)" ./ninja
+
+      - name: Restore C/C++ compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: android-ndk-${{ env.NDK_VERSION }}
+          max-size: 3G
 
       - name: Prepare release signing key
         env:
@@ -124,7 +110,9 @@ jobs:
           echo "KEY_PASSWORD=${KEYSTORE_PASSWORD}" >> "${GITHUB_ENV}"
 
       - name: Android Assemble
-        run: ./gradlew --stacktrace --configuration-cache --build-cache --parallel --configure-on-demand assembleMainlineRelease
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace --build-cache --parallel assembleMainlineRelease
 
       - name: Show CCache Stats
         if: always()
