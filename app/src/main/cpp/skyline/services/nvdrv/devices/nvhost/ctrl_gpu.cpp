@@ -51,23 +51,15 @@ namespace skyline::service::nvdrv::device::nvhost {
     }
 
     PosixResult CtrlGpu::GetVsmMapping3(span<u8> inlineBuffer, In<u32> bufSize, In<u32> reserved) {
-        // GM20B exposes one GPC with two TPCs and two SMs per TPC.
-        // Each entry is a {gpc_index, tpc_index} byte pair.
-        constexpr std::array<std::array<u8, 2>, 4> mapping{{
-            {{0, 0}}, {{0, 0}}, {{0, 1}}, {{0, 1}}
-        }};
-
-        if (inlineBuffer.size() < sizeof(mapping) || inlineBuffer.size() % 2 != 0)
+        // NVGPU_GPU_IOCTL_VSMS_MAPPING returns one {gpc_index, tpc_index}
+        // byte pair for each virtual SM in the inline output buffer.
+        // The SDK treats untouched 0xC0C0 entries as an invalid mapping.
+        if (inlineBuffer.size() < 2 || inlineBuffer.size() % 2 != 0)
             return PosixResult::InvalidArgument;
 
         for (size_t i{}; i < inlineBuffer.size(); i += 2) {
-            inlineBuffer[i] = 0xC0;
-            inlineBuffer[i + 1] = 0xC0;
-        }
-
-        for (size_t i{}; i < mapping.size() && (i + 1) * 2 <= inlineBuffer.size(); ++i) {
-            inlineBuffer[i * 2] = mapping[i][0];
-            inlineBuffer[i * 2 + 1] = mapping[i][1];
+            inlineBuffer[i] = 0; // One GPC.
+            inlineBuffer[i + 1] = static_cast<u8>(i / 4); // Two SMs per TPC.
         }
 
         return PosixResult::Success;
