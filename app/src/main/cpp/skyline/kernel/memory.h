@@ -75,6 +75,7 @@ namespace skyline {
                 bool isIpcLocked : 1; //!< True when IpcRefCount > 0
                 bool isDeviceShared : 1; //!< True when DeviceRefCount > 0
                 bool isUncached : 1; //!< This is used to disable memory caching to share memory with the GPU
+                bool isPermissionLocked : 1; //!< Prevents future permission changes (firmware 17.0.0+)
             };
             u8 value;
         };
@@ -318,6 +319,11 @@ namespace skyline {
              * @brief Sets the isUncached attribute for chunks within a certain range
              */
             void SetRegionCpuCaching(span<u8> memory, bool value);
+
+            /**
+             * @brief Permanently locks the permissions of chunks within a region
+             */
+            void SetRegionPermissionLocked(span<u8> memory);
 
             /**
              * @brief Sets the permissions for chunks within a certain range
