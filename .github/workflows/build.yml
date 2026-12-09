@@ -101,6 +101,29 @@ jobs:
           sudo apt-get install -y ninja-build
           ln -s /usr/bin/ninja .
 
+      - name: Prepare release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "${KEYSTORE_BASE64}" || { echo "Missing KEYSTORE_BASE64 secret"; exit 1; }
+          test -n "${KEYSTORE_PASSWORD}" || { echo "Missing KEYSTORE_PASSWORD secret"; exit 1; }
+          test -n "${KEYSTORE_ALIAS}" || { echo "Missing KEYSTORE_ALIAS secret"; exit 1; }
+          KEYSTORE_FILE="${RUNNER_TEMP}/strato-release.jks"
+          printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_FILE}"
+          test -s "${KEYSTORE_FILE}"
+          echo "RELEASE_KEYSTORE_FILE=${KEYSTORE_FILE}" >> "${GITHUB_ENV}"
+          echo "KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD}" >> "${GITHUB_ENV}"
+          echo "KEYSTORE_ALIAS=${KEYSTORE_ALIAS}" >> "${GITHUB_ENV}"
+          if [ -n "${KEY_PASSWORD:-}" ]; then
+            echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "${GITHUB_ENV}"
+          else
+            echo "KEY_PASSWORD=${KEYSTORE_PASSWORD}" >> "${GITHUB_ENV}"
+          fi
+
       - name: Android Assemble
         run: ./gradlew --stacktrace --configuration-cache --build-cache --parallel --configure-on-demand assembleMainlineRelease
 
