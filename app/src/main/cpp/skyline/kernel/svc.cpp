@@ -75,7 +75,7 @@ namespace skyline::kernel::svc {
         if (!chunk.second.state.permissionChangeAllowed ||
             (chunk.second.attributes.isPermissionLocked && newPermission != chunk.second.permission)) [[unlikely]] {
             ctx.w0 = result::InvalidState;
-            LOGW("Permission change not allowed for chunk at: {}, state: 0x{:X}, permission locked: {}", chunk.first, chunk.second.state.value, chunk.second.attributes.isPermissionLocked);
+            LOGW("Permission change not allowed for chunk at: {}, state: 0x{:X}, permission locked: {}", chunk.first, chunk.second.state.value, static_cast<bool>(chunk.second.attributes.isPermissionLocked));
             return;
         }
 
@@ -143,7 +143,7 @@ namespace skyline::kernel::svc {
         if (mask & UncachedMask)
             state.process->memory.SetRegionCpuCaching(span<u8>{address, size}, (value & UncachedMask) != 0);
 
-        LOGD("Set CPU caching to {} at {} - {} (0x{:X} bytes)", static_cast<bool>(value.isUncached), fmt::ptr(address), fmt::ptr(address + size), size);
+        LOGD("Set CPU caching to {} at {} - {} (0x{:X} bytes)", static_cast<bool>(value & UncachedMask), fmt::ptr(address), fmt::ptr(address + size), size);
         ctx.w0 = Result{};
     }
 
