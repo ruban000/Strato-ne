@@ -1,4 +1,4 @@
-# A workflow to verify the build on every push to the master branch, it can also be started manually from the Actions tab
+# Build the mainline release on every master push and on manual dispatch.
 name: Build
 
 on:
@@ -7,8 +7,11 @@ on:
   workflow_dispatch:
 
 env:
-  NDK_VERSION: 26.1.10909125 # Must match ndkVersion in app/build.gradle
+  NDK_VERSION: 26.1.10909125
   CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_COMPILERCHECK: content
+  CCACHE_MAXSIZE: 10G
 
 jobs:
   build:
@@ -17,24 +20,52 @@ jobs:
       - name: Git Checkout
         uses: actions/checkout@v4
         with:
-          submodules: recursive
+          # Restore cached submodule repositories before initializing them below.
+          submodules: false
 
-      - name: Pin JIT Submodules
+      - name: Restore Git submodule repositories
+        uses: actions/cache@v4
+        with:
+          path: .git/modules
+          key: ${{ runner.os }}-git-submodules-${{ hashFiles('.gitmodules') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-git-submodules-${{ hashFiles('.gitmodules') }}-
+
+      - name: Initialize Git submodules
         run: |
-          # dynarmic has no gitlink in the tree and audio-core must sit on the fork's commit rather than the recorded one,
-          # so both are fetched at their pinned commits here instead of relying on the checkout above
-          rm -rf app/libraries/dynarmic
-          git clone https://github.com/strato-emu/dynarmic.git app/libraries/dynarmic
-          git -C app/libraries/dynarmic checkout 993d166d13e8639fbbea21f7eb98c684ad1e2bcc
-          git -C app/libraries/dynarmic submodule update --init --recursive
-          git -C app/libraries/audio-core fetch origin
-          git -C app/libraries/audio-core checkout cbb6669d5088c07a3f1092eef0cba0a1248429de
+          git submodule sync --recursive
+          git submodule update --init --recursive --jobs 4
+
+      - name: Restore pinned Dynarmic checkout
+        uses: actions/cache@v4
+        with:
+          path: app/libraries/dynarmic
+          key: ${{ runner.os }}-dynarmic-993d166d13e8639fbbea21f7eb98c684ad1e2bcc
+
+      - name: Prepare pinned JIT dependencies
+        run: |
+          DYNARMIC_COMMIT=993d166d13e8639fbbea21f7eb98c684ad1e2bcc
+          AUDIO_CORE_COMMIT=cbb6669d5088c07a3f1092eef0cba0a1248429de
+
+          if [ ! -d app/libraries/dynarmic/.git ]; then
+            rm -rf app/libraries/dynarmic
+            git clone --filter=blob:none https://github.com/strato-emu/dynarmic.git app/libraries/dynarmic
+          fi
+          if ! git -C app/libraries/dynarmic cat-file -e "${DYNARMIC_COMMIT}^{commit}" 2>/dev/null; then
+            git -C app/libraries/dynarmic fetch --no-tags origin "${DYNARMIC_COMMIT}"
+          fi
+          git -C app/libraries/dynarmic checkout --detach "${DYNARMIC_COMMIT}"
+          git -C app/libraries/dynarmic submodule sync --recursive
+          git -C app/libraries/dynarmic submodule update --init --recursive --jobs 4
+
+          if ! git -C app/libraries/audio-core cat-file -e "${AUDIO_CORE_COMMIT}^{commit}" 2>/dev/null; then
+            git -C app/libraries/audio-core fetch --no-tags origin "${AUDIO_CORE_COMMIT}"
+          fi
+          git -C app/libraries/audio-core checkout --detach "${AUDIO_CORE_COMMIT}"
 
       - name: Restore Gradle Cache
         uses: actions/cache@v4
         with:
-          # Only dependency/wrapper caches are stored, the key only depends on the build scripts so it stays
-          # stable across source-only commits and the saved cache is actually reused by the next run
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
@@ -45,8 +76,6 @@ jobs:
       - name: Restore CCache
         uses: actions/cache@v4
         with:
-          # The key is unique per commit so an updated cache is saved at the end of every run (including failed
-          # ones, the cache post-step still runs), restore-keys makes every run start from the newest cache
           path: ${{ env.CCACHE_DIR }}
           key: ${{ runner.os }}-ccache-${{ github.sha }}
           restore-keys: |
@@ -55,26 +84,24 @@ jobs:
       - name: Set up CCache
         run: |
           command -v ccache >/dev/null || sudo apt-get install -y ccache
-          ccache --max-size=5G
-          ccache --zero-stats
+          ccache --set-config=compression=true
+          ccache --set-config=compression_level=6
+          ccache --max-size="${CCACHE_MAXSIZE}"
+          ccache --show-stats
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           java-version: 17
-          distribution: "temurin"
+          distribution: temurin
 
       - name: Install Ninja Build
         run: |
+          sudo apt-get update
           sudo apt-get install -y ninja-build
           ln -s /usr/bin/ninja .
 
       - name: Android Assemble
-        env:
-          CMAKE_C_COMPILER_LAUNCHER: "ccache"
-          CMAKE_CXX_COMPILER_LAUNCHER: "ccache"
-          CCACHE_COMPILERCHECK: "string:${{ env.NDK_VERSION }}" # Use NDK version instead of compiler timestamp
-        # The release build is signed with the debug signing config (see app/build.gradle), no keystore secrets are needed
         run: ./gradlew --stacktrace --configuration-cache --build-cache --parallel --configure-on-demand assembleMainlineRelease
 
       - name: Show CCache Stats
@@ -83,7 +110,7 @@ jobs:
 
       - name: Compute git short sha
         shell: bash
-        run: echo "git_short_sha=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
+        run: echo "git_short_sha=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
