@@ -55,7 +55,20 @@ namespace skyline::crypto {
         if (keyName.size() > 2) {
             auto it{indexedKey128Names.find(keyName.substr(0, keyName.size() - 2))};
             if (it != indexedKey128Names.end()) {
-                size_t index{std::stoul(std::string(keyName.substr(it->first.size())), nullptr, 16)};
+                // Key files are external input. Validate the suffix before indexing
+                // the fixed-size key array.
+                const auto suffix{keyName.substr(it->first.size())};
+                size_t parsedCharacters{};
+                size_t index{};
+                try {
+                    auto parsedIndex{std::stoul(std::string(suffix), &parsedCharacters, 16)};
+                    if (parsedCharacters != suffix.size() || parsedIndex >= it->second.size())
+                        return;
+                    index = static_cast<size_t>(parsedIndex);
+                } catch (const std::exception &) {
+                    return;
+                }
+
                 it->second[index] = util::HexStringToArray<16>(value);
             }
         }
