@@ -105,24 +105,22 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
           test -n "${KEYSTORE_BASE64}" || { echo "Missing KEYSTORE_BASE64 secret"; exit 1; }
           test -n "${KEYSTORE_PASSWORD}" || { echo "Missing KEYSTORE_PASSWORD secret"; exit 1; }
-          test -n "${KEYSTORE_ALIAS}" || { echo "Missing KEYSTORE_ALIAS secret"; exit 1; }
           KEYSTORE_FILE="${RUNNER_TEMP}/strato-release.jks"
           printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_FILE}"
           test -s "${KEYSTORE_FILE}"
+
+          # Select the alias belonging to the first private signing key.
+          KEYSTORE_ALIAS="$(keytool -list -v -keystore "${KEYSTORE_FILE}" -storepass:env KEYSTORE_PASSWORD 2>/dev/null | awk '/^Alias name:/{alias=substr($0, index($0, ": ") + 2)} /^Entry type: PrivateKeyEntry/{print alias; exit}')"
+          test -n "${KEYSTORE_ALIAS}" || { echo "No private signing key found in keystore"; exit 1; }
+
           echo "RELEASE_KEYSTORE_FILE=${KEYSTORE_FILE}" >> "${GITHUB_ENV}"
           echo "KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD}" >> "${GITHUB_ENV}"
           echo "KEYSTORE_ALIAS=${KEYSTORE_ALIAS}" >> "${GITHUB_ENV}"
-          if [ -n "${KEY_PASSWORD:-}" ]; then
-            echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "${GITHUB_ENV}"
-          else
-            echo "KEY_PASSWORD=${KEYSTORE_PASSWORD}" >> "${GITHUB_ENV}"
-          fi
+          echo "KEY_PASSWORD=${KEYSTORE_PASSWORD}" >> "${GITHUB_ENV}"
 
       - name: Android Assemble
         run: ./gradlew --stacktrace --configuration-cache --build-cache --parallel --configure-on-demand assembleMainlineRelease
