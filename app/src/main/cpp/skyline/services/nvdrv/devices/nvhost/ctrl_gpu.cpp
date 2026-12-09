@@ -50,6 +50,29 @@ namespace skyline::service::nvdrv::device::nvhost {
         return PosixResult::Success;
     }
 
+    PosixResult CtrlGpu::GetVsmMapping3(span<u8> inlineBuffer, In<u32> bufSize, In<u32> reserved) {
+        // GM20B exposes one GPC with two TPCs and two SMs per TPC.
+        // Each entry is a {gpc_index, tpc_index} byte pair.
+        constexpr std::array<std::array<u8, 2>, 4> mapping{{
+            {{0, 0}}, {{0, 0}}, {{0, 1}}, {{0, 1}}
+        }};
+
+        if (inlineBuffer.size() < sizeof(mapping) || inlineBuffer.size() % 2 != 0)
+            return PosixResult::InvalidArgument;
+
+        for (size_t i{}; i < inlineBuffer.size(); i += 2) {
+            inlineBuffer[i] = 0xC0;
+            inlineBuffer[i + 1] = 0xC0;
+        }
+
+        for (size_t i{}; i < mapping.size() && (i + 1) * 2 <= inlineBuffer.size(); ++i) {
+            inlineBuffer[i * 2] = mapping[i][0];
+            inlineBuffer[i * 2 + 1] = mapping[i][1];
+        }
+
+        return PosixResult::Success;
+    }
+
     PosixResult CtrlGpu::GetActiveSlotMask(Out<u32> slot, Out<u32> mask) {
         slot = 0x7;
         mask = 0x1;
@@ -98,6 +121,8 @@ namespace skyline::service::nvdrv::device::nvhost {
                                GetCharacteristics3, ARGS(InOut<u64>, In<u64>, Out<GpuCharacteristics>))
         INLINE_IOCTL_CASE_ARGS(INOUT, SIZE(0x18), MAGIC(CtrlGpuMagic), FUNC(0x6),
                                GetTpcMasks3,        ARGS(In<u32>, Pad<u32, 3>, Out<u32>))
+        INLINE_IOCTL_CASE_ARGS(INOUT, SIZE(0x8), MAGIC(CtrlGpuMagic), FUNC(0x13),
+                               GetVsmMapping3,      ARGS(In<u32>, In<u32>))
     )
 #include <services/nvdrv/devices/deserialisation/macro_undef.inc>
 // @fmt:on
