@@ -251,6 +251,14 @@ namespace skyline::soc::gm20b {
 
             PushBufferMethodHeader methodHeader{.raw = *entry};
 
+            static u32 gpuTracePushbufferHeaderCount{};
+            if (gpuTracePushbufferHeaderCount < 256) {
+                LOGI("GPU trace: Pushbuffer method header #{} (entry address: 0x{:X}, word offset: {}, raw: 0x{:08X}, method: 0x{:03X}, subchannel: {}, secOp: {}, count/immediate: {})",
+                     ++gpuTracePushbufferHeaderCount, gpEntry.Address(), std::distance(pushBuffer.begin(), entry),
+                     methodHeader.raw, methodHeader.methodAddress, static_cast<u32>(methodHeader.methodSubChannel),
+                     static_cast<u32>(methodHeader.secOp), methodHeader.methodCount);
+            }
+
             // Needed in order to check for methods split across multiple GpEntries
             ssize_t remainingEntries{std::distance(entry, pushBuffer.end()) - 1};
 
