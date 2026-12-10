@@ -159,6 +159,32 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
                  ++gpuTraceMaxwellMethodCount, method, argument, origRegisterValue, redundant,
                  static_cast<bool>(batchEnableState.drawActive), static_cast<bool>(batchEnableState.constantBufferActive));
         }
+        const char *gpuTraceDrawMethodName{};
+        switch (method) {
+            case 0x0C1: gpuTraceDrawMethodName = "drawZeroIndex"; break;
+            case 0x35E: gpuTraceDrawMethodName = "drawVertexArray"; break;
+            case 0x485: gpuTraceDrawMethodName = "drawVertexArrayBeginEndInstanceFirst"; break;
+            case 0x486: gpuTraceDrawMethodName = "drawVertexArrayBeginEndInstanceSubsequent"; break;
+            case 0x48F: gpuTraceDrawMethodName = "drawAuto"; break;
+            case 0x4C1: gpuTraceDrawMethodName = "drawInlineIndex4X8"; break;
+            case 0x57A: gpuTraceDrawMethodName = "drawInlineIndex"; break;
+            case 0x57C: gpuTraceDrawMethodName = "drawInlineIndex2X16"; break;
+            case 0x5F8: gpuTraceDrawMethodName = "drawIndexBuffer"; break;
+            case 0x5F9: gpuTraceDrawMethodName = "drawIndexBuffer32BeginEndInstanceFirst"; break;
+            case 0x5FA: gpuTraceDrawMethodName = "drawIndexBuffer16BeginEndInstanceFirst"; break;
+            case 0x5FB: gpuTraceDrawMethodName = "drawIndexBuffer8BeginEndInstanceFirst"; break;
+            case 0x5FC: gpuTraceDrawMethodName = "drawIndexBuffer32BeginEndInstanceSubsequent"; break;
+            case 0x5FD: gpuTraceDrawMethodName = "drawIndexBuffer16BeginEndInstanceSubsequent"; break;
+            case 0x5FE: gpuTraceDrawMethodName = "drawIndexBuffer8BeginEndInstanceSubsequent"; break;
+            default: break;
+        }
+        static u32 gpuTraceDrawTriggerCount{};
+        if (gpuTraceDrawMethodName && gpuTraceDrawTriggerCount < 96) {
+            LOGI("GPU trace: Maxwell3D draw trigger #{} ({} method: 0x{:03X}, argument: 0x{:08X}, previous: 0x{:08X}, redundant: {}, draw active before: {})",
+                 ++gpuTraceDrawTriggerCount, gpuTraceDrawMethodName, method, argument, origRegisterValue,
+                 redundant, static_cast<bool>(batchEnableState.drawActive));
+        }
+
         registers.raw[method] = argument;
 
         if (batchEnableState.raw) {
