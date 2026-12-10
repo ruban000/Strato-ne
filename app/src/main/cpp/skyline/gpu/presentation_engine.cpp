@@ -98,6 +98,9 @@ namespace skyline::gpu {
     }
 
     void PresentationEngine::PresentFrame(const PresentableFrame &frame) {
+        static u32 gpuTracePresentFrameCount{};
+        if (gpuTracePresentFrameCount < 24)
+            LOGI("GPU trace: Android PresentFrame entered #{} (frame id: {})", ++gpuTracePresentFrameCount, frame.id);
         std::unique_lock lock(mutex);
         surfaceCondition.wait(lock, [this]() { return vkSurface.has_value(); });
 
@@ -201,6 +204,11 @@ namespace skyline::gpu {
 
         {
             std::scoped_lock queueLock{gpu.queueMutex};
+            static u32 gpuTraceVkPresentCount{};
+            const bool traceThisPresent{gpuTraceVkPresentCount < 24};
+            if (traceThisPresent)
+                LOGI("GPU trace: vkQueuePresentKHR begin #{} (frame id: {}, image index: {})",
+                     ++gpuTraceVkPresentCount, frame.id, nextImage.second);
             std::ignore = gpu.vkQueue.presentKHR(vk::PresentInfoKHR{
                 .swapchainCount = 1,
                 .pSwapchains = &**vkSwapchain,
@@ -208,6 +216,8 @@ namespace skyline::gpu {
                 .waitSemaphoreCount = 1,
                 .pWaitSemaphores = &*presentSemaphore,
             }); // We don't care about suboptimal images as they are caused by not respecting the transform hint, we handle transformations externally
+            if (traceThisPresent)
+                LOGI("GPU trace: vkQueuePresentKHR call returned (frame id: {})", frame.id);
         }
 
         timestamp = (timestamp && !*state.settings->disableFrameThrottling) ? timestamp : getMonotonicNsNow(); // We tie FPS to the submission time rather than presentation timestamp, if we don't have the presentation timestamp available or if frame throttling is disabled as we want the maximum measured FPS to not be restricted to the refresh rate
@@ -433,6 +443,10 @@ namespace skyline::gpu {
             surfaceCondition.wait(lock, [this] { return vkSurface.has_value(); });
         }
 
+        static u32 gpuTracePresentEnqueueCount{};
+        if (gpuTracePresentEnqueueCount < 24)
+            LOGI("GPU trace: Android presentation frame enqueued #{} (texture: {}x{})",
+                 ++gpuTracePresentEnqueueCount, texture->texture->dimensions.width, texture->texture->dimensions.height);
         presentQueue.Push(PresentableFrame{
             texture,
             fence,
