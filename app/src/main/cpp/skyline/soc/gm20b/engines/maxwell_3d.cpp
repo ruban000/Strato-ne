@@ -582,7 +582,8 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
 
     void Maxwell3D::DrawInstanced(u32 drawTopology, u32 vertexArrayCount, u32 instanceCount, u32 vertexArrayStart, u32 globalBaseInstanceIndex) {
         static u32 gpuTraceMacroDrawCount{};
-        if (gpuTraceMacroDrawCount < 32) {
+        const bool traceMacroDraw{gpuTraceMacroDrawCount < 32};
+        if (traceMacroDraw) {
             LOGI("GPU trace: Maxwell3D macro DrawInstanced #{} (topology: {}, vertices: {}, instances: {}, first vertex: {}, first instance: {})",
                  ++gpuTraceMacroDrawCount, drawTopology, vertexArrayCount, instanceCount, vertexArrayStart, globalBaseInstanceIndex);
         }
@@ -592,7 +593,7 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
         registers.globalBaseInstanceIndex = globalBaseInstanceIndex;
         registers.vertexArrayStart = vertexArrayStart;
         const bool renderEnabled{CheckRenderEnable()};
-        if (gpuTraceMacroDrawCount <= 32) {
+        if (traceMacroDraw) {
             LOGI("GPU trace: Maxwell3D macro DrawInstanced render decision (enabled: {})", renderEnabled);
         }
         if (renderEnabled)
@@ -602,14 +603,15 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
 
     void Maxwell3D::DrawIndexedInstanced(u32 drawTopology, u32 indexBufferCount, u32 instanceCount, u32 globalBaseVertexIndex, u32 indexBufferFirst, u32 globalBaseInstanceIndex) {
         static u32 gpuTraceMacroIndexedDrawCount{};
-        if (gpuTraceMacroIndexedDrawCount < 32) {
+        const bool traceMacroIndexedDraw{gpuTraceMacroIndexedDrawCount < 32};
+        if (traceMacroIndexedDraw) {
             LOGI("GPU trace: Maxwell3D macro DrawIndexedInstanced #{} (topology: {}, indices: {}, instances: {}, base vertex: {}, first index: {}, first instance: {})",
                  ++gpuTraceMacroIndexedDrawCount, drawTopology, indexBufferCount, instanceCount, globalBaseVertexIndex, indexBufferFirst, globalBaseInstanceIndex);
         }
         FlushEngineState();
         auto topology{static_cast<type::DrawTopology>(drawTopology)};
         const bool renderEnabled{CheckRenderEnable()};
-        if (gpuTraceMacroIndexedDrawCount <= 32) {
+        if (traceMacroIndexedDraw) {
             LOGI("GPU trace: Maxwell3D macro DrawIndexedInstanced render decision (enabled: {})", renderEnabled);
         }
         if (renderEnabled)
@@ -618,14 +620,15 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
 
     void Maxwell3D::DrawIndexedIndirect(u32 drawTopology, span<u8> indirectBuffer, u32 count, u32 stride) {
         static u32 gpuTraceMacroIndirectDrawCount{};
-        if (gpuTraceMacroIndirectDrawCount < 32) {
+        const bool traceMacroIndirectDraw{gpuTraceMacroIndirectDrawCount < 32};
+        if (traceMacroIndirectDraw) {
             LOGI("GPU trace: Maxwell3D macro DrawIndexedIndirect #{} (topology: {}, count: {}, stride: {}, buffer bytes: {})",
                  ++gpuTraceMacroIndirectDrawCount, drawTopology, count, stride, indirectBuffer.size());
         }
         FlushEngineState();
         auto topology{static_cast<type::DrawTopology>(drawTopology)};
         const bool renderEnabled{CheckRenderEnable()};
-        if (gpuTraceMacroIndirectDrawCount <= 32) {
+        if (traceMacroIndirectDraw) {
             LOGI("GPU trace: Maxwell3D macro DrawIndexedIndirect render decision (enabled: {})", renderEnabled);
         }
         if (renderEnabled)
