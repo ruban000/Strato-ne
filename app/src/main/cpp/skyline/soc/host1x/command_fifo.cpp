@@ -71,9 +71,17 @@ namespace skyline::soc::host1x {
 
         for (auto entry{gather.begin()}; entry != gather.end(); entry++) {
             ChannelCommandFifoMethodHeader methodHeader{.raw = *entry};
+            const size_t remaining{static_cast<size_t>(gather.end() - entry - 1)};
 
             switch (methodHeader.opcode) {
-                case Host1xOpcode::SetClass:
+                case Host1xOpcode::SetClass: {
+                    size_t argumentCount{};
+                    for (u32 i{}; i < std::numeric_limits<u8>::digits; i++)
+                        if (methodHeader.classMethodMask & (1 << i))
+                            argumentCount++;
+                    if (argumentCount > remaining)
+                        throw exception("Truncated Host1x SetClass command: needs {} arguments, has {}", argumentCount, remaining);
+
                     targetClass = methodHeader.classId;
 
                     for (u32 i{}; i < std::numeric_limits<u8>::digits; i++)
@@ -81,22 +89,35 @@ namespace skyline::soc::host1x {
                             Send(targetClass, methodHeader.methodAddress + i, *++entry);
 
                     break;
+                }
                 case Host1xOpcode::Incr:
+                    if (methodHeader.methodCount > remaining)
+                        throw exception("Truncated Host1x Incr command: needs {} arguments, has {}", methodHeader.methodCount, remaining);
                     for (u32 i{}; i < methodHeader.methodCount; i++)
                         Send(targetClass, methodHeader.methodAddress + i, *++entry);
 
                     break;
                 case Host1xOpcode::NonIncr:
+                    if (methodHeader.methodCount > remaining)
+                        throw exception("Truncated Host1x NonIncr command: needs {} arguments, has {}", methodHeader.methodCount, remaining);
                     for (u32 i{}; i < methodHeader.methodCount; i++)
                         Send(targetClass, methodHeader.methodAddress, *++entry);
 
                     break;
-                case Host1xOpcode::Mask:
+                case Host1xOpcode::Mask: {
+                    size_t argumentCount{};
+                    for (u32 i{}; i < std::numeric_limits<u16>::digits; i++)
+                        if (methodHeader.offsetMask & (1 << i))
+                            argumentCount++;
+                    if (argumentCount > remaining)
+                        throw exception("Truncated Host1x Mask command: needs {} arguments, has {}", argumentCount, remaining);
+
                     for (u32 i{}; i < std::numeric_limits<u16>::digits; i++)
                         if (methodHeader.offsetMask & (1 << i))
                             Send(targetClass, methodHeader.methodAddress + i, *++entry);
 
                     break;
+                }
                 case Host1xOpcode::Imm:
                     Send(targetClass, methodHeader.methodAddress, methodHeader.immdData);
                     break;
