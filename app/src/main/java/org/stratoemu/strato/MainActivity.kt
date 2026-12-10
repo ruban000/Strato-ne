@@ -174,8 +174,8 @@ class MainActivity : AppCompatActivity() {
             val matches = lines.filter { importantLine.containsMatchIn(it) }.takeLast(1200)
             val report = buildString {
                 appendLine("STRATO GPU DIAGNOSTIC REPORT")
-                appendLine("Total log lines: \${lines.size}")
-                appendLine("Selected diagnostic lines: \${matches.size}")
+                appendLine("Total log lines: ${lines.size}")
+                appendLine("Selected diagnostic lines: ${matches.size}")
                 appendLine()
                 val checks = listOf(
                     "GPU / Vulkan initialization" to Regex("(?i)(Vulkan|GPU trace:.*(init|device|driver))"),
@@ -201,9 +201,9 @@ class MainActivity : AppCompatActivity() {
             }
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("Strato GPU diagnostic report", report))
-            Snackbar.make(findViewById(android.R.id.content), "GPU diagnostic report copied (\${matches.size} lines)", Snackbar.LENGTH_LONG).show()
+            Snackbar.make(findViewById(android.R.id.content), "GPU diagnostic report copied (${matches.size} lines)", Snackbar.LENGTH_LONG).show()
         } catch (exception: Exception) {
-            Snackbar.make(findViewById(android.R.id.content), "Could not generate GPU report: \${exception.message}", Snackbar.LENGTH_LONG).show()
+            Snackbar.make(findViewById(android.R.id.content), "Could not generate GPU report: ${exception.message}", Snackbar.LENGTH_LONG).show()
         }
     }
 
