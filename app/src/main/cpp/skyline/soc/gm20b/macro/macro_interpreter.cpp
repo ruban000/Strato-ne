@@ -20,7 +20,19 @@ namespace skyline::soc::gm20b::engine {
         // The first argument is stored in register 1
         registers[1] = *argument++;
 
+        static u32 gpuTraceMacroInterpreterStartCount{};
+        const bool traceMacroInterpreter{gpuTraceMacroInterpreterStartCount < 32};
+        if (traceMacroInterpreter) {
+            LOGI("GPU trace: MacroInterpreter start #{} (code offset: 0x{:X}, arguments: {})",
+                 ++gpuTraceMacroInterpreterStartCount, offset, args.size());
+        }
+
         while (Step());
+
+        if (traceMacroInterpreter) {
+            LOGI("GPU trace: MacroInterpreter exit (code offset reached: 0x{:X})",
+                 static_cast<size_t>(opcode - macroCode.data()));
+        }
     }
 
     __attribute__((always_inline)) bool MacroInterpreter::Step(Opcode *delayedOpcode) {
@@ -198,6 +210,12 @@ namespace skyline::soc::gm20b::engine {
     }
 
     __attribute__((always_inline)) void MacroInterpreter::Send(u32 pArgument) {
+        static u32 gpuTraceMacroSendCount{};
+        if (gpuTraceMacroSendCount < 64) {
+            LOGI("GPU trace: MacroInterpreter send #{} (instruction offset: 0x{:X}, method: 0x{:03X}, argument: 0x{:08X}, increment: {})",
+                 ++gpuTraceMacroSendCount, static_cast<size_t>(opcode - macroCode.data()),
+                 methodAddress.address, pArgument, methodAddress.increment);
+        }
         engine->CallMethodFromMacro(methodAddress.address, pArgument);
         methodAddress.address += methodAddress.increment;
     }
