@@ -31,7 +31,7 @@ namespace skyline::soc::gm20b::engine {
 
         if (traceMacroInterpreter) {
             LOGI("GPU trace: MacroInterpreter exit (code offset reached: 0x{:X})",
-                 static_cast<size_t>(opcode - macroCode.data()));
+                 static_cast<size_t>(reinterpret_cast<u32 *>(opcode) - macroCode.data()));
         }
     }
 
@@ -212,9 +212,11 @@ namespace skyline::soc::gm20b::engine {
     __attribute__((always_inline)) void MacroInterpreter::Send(u32 pArgument) {
         static u32 gpuTraceMacroSendCount{};
         if (gpuTraceMacroSendCount < 64) {
+            const u16 method{methodAddress.address};
+            const u16 increment{methodAddress.increment};
+            const size_t instructionOffset{static_cast<size_t>(reinterpret_cast<u32 *>(opcode) - macroCode.data())};
             LOGI("GPU trace: MacroInterpreter send #{} (instruction offset: 0x{:X}, method: 0x{:03X}, argument: 0x{:08X}, increment: {})",
-                 ++gpuTraceMacroSendCount, static_cast<size_t>(opcode - macroCode.data()),
-                 methodAddress.address, pArgument, methodAddress.increment);
+                 ++gpuTraceMacroSendCount, instructionOffset, method, pArgument, increment);
         }
         engine->CallMethodFromMacro(methodAddress.address, pArgument);
         methodAddress.address += methodAddress.increment;
