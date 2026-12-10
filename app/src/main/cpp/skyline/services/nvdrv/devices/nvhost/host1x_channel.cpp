@@ -35,12 +35,24 @@ namespace skyline::service::nvdrv::device::nvhost {
 
         std::scoped_lock lock(channelMutex);
 
+        // Validate every gather before changing syncpoint state. The command buffer size is
+        // expressed in words, while the NvMap allocation size and offset are expressed in bytes.
+        for (const auto &cmdBuf : cmdBufs) {
+            auto handleDesc{core.nvMap.GetHandle(cmdBuf.mem)};
+            if (!handleDesc || !handleDesc->allocated || !handleDesc->address)
+                return PosixResult::InvalidArgument;
+
+            if ((cmdBuf.offset % sizeof(u32)) != 0 || cmdBuf.offset > handleDesc->size ||
+                cmdBuf.words > (handleDesc->size - cmdBuf.offset) / sizeof(u32))
+                return PosixResult::InvalidArgument;
+        }
+
         for (size_t i{}; i < syncpointIncrs.size(); i++) {
             const auto &incr{syncpointIncrs[i]};
 
             u32 max{core.syncpointManager.IncrementSyncpointMaxExt(incr.syncpointId, incr.numIncrs)};
 
-            // Increment syncpoints on the CPU to avoid needing to pass through the emulated nvdec code which currently does nothing
+            // Keep the existing workaround until Host1x device completion is implemented.
             for (size_t j{}; j < incr.numIncrs; j++)
                 state.soc->host1x.syncpoints[incr.syncpointId].Increment();
 
@@ -50,9 +62,6 @@ namespace skyline::service::nvdrv::device::nvhost {
 
         for (const auto &cmdBuf : cmdBufs) {
             auto handleDesc{core.nvMap.GetHandle(cmdBuf.mem)};
-            if (!handleDesc)
-                throw exception("Invalid handle passed for a command buffer!");
-
             u64 gatherAddress{handleDesc->address + cmdBuf.offset};
             LOGD("Submit gather, CPU address: 0x{:X}, words: 0x{:X}", gatherAddress, cmdBuf.words);
 
