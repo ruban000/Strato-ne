@@ -124,7 +124,16 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
                      deferredDraw.drawBaseVertex, deferredDraw.drawBaseInstance);
             }
             batchEnableState.drawActive = false;
-            if (CheckRenderEnable())
+            const bool renderEnabled{CheckRenderEnable()};
+            static u32 gpuTraceRenderEnableCount{};
+            if (gpuTraceRenderEnableCount < 256) {
+                LOGI("GPU trace: Maxwell3D render decision #{} (enabled: {}, override: {}, mode: {}, count: {}, instances: {})",
+                     ++gpuTraceRenderEnableCount, renderEnabled,
+                     static_cast<u32>(registers.renderEnableOverride->mode),
+                     static_cast<u32>(registers.renderEnable->mode),
+                     deferredDraw.drawCount, deferredDraw.instanceCount);
+            }
+            if (renderEnabled)
                 interconnect.Draw(deferredDraw.drawTopology, *registers.streamOutputEnable, deferredDraw.indexed, deferredDraw.drawCount, deferredDraw.drawFirst, deferredDraw.instanceCount, deferredDraw.drawBaseVertex, deferredDraw.drawBaseInstance);
             deferredDraw.instanceCount = 1;
         }
