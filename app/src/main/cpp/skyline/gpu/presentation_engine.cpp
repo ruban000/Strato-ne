@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright © 2020 Skyline Team and Contributors (https://github.com/skyline-emu/)
 
+#include <atomic>
 #include <android/native_window_jni.h>
 #include <android/choreographer.h>
 #include <common/settings.h>
@@ -443,10 +444,11 @@ namespace skyline::gpu {
             surfaceCondition.wait(lock, [this] { return vkSurface.has_value(); });
         }
 
-        static u32 gpuTracePresentEnqueueCount{};
-        if (gpuTracePresentEnqueueCount < 24)
+        static std::atomic<u32> gpuTracePresentEnqueueCount{};
+        const u32 traceEnqueueIndex{gpuTracePresentEnqueueCount.fetch_add(1, std::memory_order_relaxed)};
+        if (traceEnqueueIndex < 24)
             LOGI("GPU trace: Android presentation frame enqueued #{} (texture: {}x{})",
-                 ++gpuTracePresentEnqueueCount, texture->texture->dimensions.width, texture->texture->dimensions.height);
+                 traceEnqueueIndex + 1, texture->texture->dimensions.width, texture->texture->dimensions.height);
         presentQueue.Push(PresentableFrame{
             texture,
             fence,
