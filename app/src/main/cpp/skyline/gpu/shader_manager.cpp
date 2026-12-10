@@ -390,9 +390,18 @@ namespace skyline::gpu {
 
         std::scoped_lock lock{poolMutex};
 
+        static u32 gpuTraceGraphicsShaderCount{};
+        const bool traceShader{gpuTraceGraphicsShaderCount < 24};
+        if (traceShader)
+            LOGI("GPU trace: graphics shader translation begin #{} (hash: 0x{:016X}, stage: {}, code size: 0x{:X}, base: 0x{:X})",
+                 ++gpuTraceGraphicsShaderCount, hash, static_cast<u32>(stage), binary.size(), baseOffset);
+
         GraphicsEnvironment environment{postVtgShaderAttributeSkipMask, stage, binary, baseOffset, textureConstantBufferIndex, viewportTransformEnabled, constantBufferRead, getTextureType};
         Shader::Maxwell::Flow::CFG cfg{environment, flowBlockPool, Shader::Maxwell::Location{static_cast<u32>(baseOffset + sizeof(Shader::ProgramHeader))}};
-        return  Shader::Maxwell::TranslateProgram(instructionPool, blockPool, environment, cfg, hostTranslateInfo);
+        auto program{Shader::Maxwell::TranslateProgram(instructionPool, blockPool, environment, cfg, hostTranslateInfo)};
+        if (traceShader)
+            LOGI("GPU trace: graphics shader translation completed (hash: 0x{:016X})", hash);
+        return program;
     }
 
     Shader::IR::Program ShaderManager::CombineVertexShaders(Shader::IR::Program &vertexA, Shader::IR::Program &vertexB, span<u8> vertexBBinary) {
@@ -417,26 +426,48 @@ namespace skyline::gpu {
 
         std::scoped_lock lock{poolMutex};
 
+        static u32 gpuTraceComputeShaderCount{};
+        const bool traceShader{gpuTraceComputeShaderCount < 16};
+        if (traceShader)
+            LOGI("GPU trace: compute shader translation begin #{} (hash: 0x{:016X}, code size: 0x{:X}, base: 0x{:X}, workgroup: {}x{}x{})",
+                 ++gpuTraceComputeShaderCount, hash, binary.size(), baseOffset,
+                 workgroupDimensions[0], workgroupDimensions[1], workgroupDimensions[2]);
+
         ComputeEnvironment environment{binary, baseOffset, textureConstantBufferIndex, localMemorySize, sharedMemorySize, workgroupDimensions, constantBufferRead, getTextureType};
         Shader::Maxwell::Flow::CFG cfg{environment, flowBlockPool, Shader::Maxwell::Location{static_cast<u32>(baseOffset)}};
-        return Shader::Maxwell::TranslateProgram(instructionPool, blockPool, environment, cfg, hostTranslateInfo);
+        auto program{Shader::Maxwell::TranslateProgram(instructionPool, blockPool, environment, cfg, hostTranslateInfo)};
+        if (traceShader)
+            LOGI("GPU trace: compute shader translation completed (hash: 0x{:016X})", hash);
+        return program;
     }
 
     vk::ShaderModule ShaderManager::CompileShader(const Shader::RuntimeInfo &runtimeInfo, Shader::IR::Program &program, Shader::Backend::Bindings &bindings, u64 hash) {
         std::scoped_lock lock{poolMutex};
+
+        static u32 gpuTraceShaderCompileCount{};
+        const bool traceShader{gpuTraceShaderCompileCount < 32};
+        if (traceShader)
+            LOGI("GPU trace: SPIR-V emission begin #{} (shader hash: 0x{:016X})", ++gpuTraceShaderCompileCount, hash);
 
         if (program.info.loads.Legacy() || program.info.stores.Legacy())
             Shader::Maxwell::ConvertLegacyToGeneric(program, runtimeInfo);
 
         auto spirvEmitted{Shader::Backend::SPIRV::EmitSPIRV(profile, runtimeInfo, program, bindings)};
         auto spirv{ProcessShaderBinary(true, hash, span<u32>{spirvEmitted}.cast<u8>()).cast<u32>()};
+        if (traceShader)
+            LOGI("GPU trace: SPIR-V emission completed (shader hash: 0x{:016X}, words: {})", hash, spirv.size());
 
         vk::ShaderModuleCreateInfo createInfo{
             .pCode = spirv.data(),
             .codeSize = spirv.size_bytes(),
         };
 
-        return (*gpu.vkDevice).createShaderModule(createInfo, nullptr, *gpu.vkDevice.getDispatcher());
+        if (traceShader)
+            LOGI("GPU trace: Vulkan shader module creation begin (shader hash: 0x{:016X}, bytes: {})", hash, spirv.size_bytes());
+        auto module{(*gpu.vkDevice).createShaderModule(createInfo, nullptr, *gpu.vkDevice.getDispatcher())};
+        if (traceShader)
+            LOGI("GPU trace: Vulkan shader module creation completed (shader hash: 0x{:016X})", hash);
+        return module;
     }
 
     void ShaderManager::ResetPools() {
