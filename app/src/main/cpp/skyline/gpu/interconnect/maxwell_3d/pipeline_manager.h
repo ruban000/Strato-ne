@@ -230,6 +230,15 @@ namespace skyline::gpu::interconnect::maxwell3d {
       public:
         GraphicsPipelineAssembler::CompiledPipeline compiledPipeline;
 
+        // Storage-image descriptors depend on current constant-buffer handles and
+        // must be refreshed each draw to preserve image hazard tracking.
+        bool NeedsFullDescriptorSync() const {
+            for (const auto &stage : descriptorInfo.stages)
+                if (stage.storageImageDescTotalCount)
+                    return true;
+            return false;
+        }
+
         Pipeline(GPU &gpu, PipelineStateAccessor &accessor, const PackedPipelineState &packedState);
 
         /**
