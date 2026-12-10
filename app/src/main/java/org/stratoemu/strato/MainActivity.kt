@@ -168,42 +168,62 @@ class MainActivity : AppCompatActivity() {
         try {
             val lines = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readLines() }
                 ?: throw IOException("Unable to open emulator log")
-            val importantLine = Regex(
-                "(?i)(GPU trace:|GPFIFO|Maxwell3D|Macro(State|Interpreter)|Draw(Indexed)?(Instanced|Indirect)|CheckRenderEnable|shader|SPIR-V|pipeline|vkQueueSubmit|queue submit|Vulkan|present|GraphicBufferProducer|DequeueBuffer|QueueBuffer|swapchain|framebuffer|validation|\\b(error|warning|fatal|exception|crash|failed|failure)\\b)"
+
+            // Separate subsystem caps prevent repetitive GPFIFO output hiding other stages.
+            val categories = listOf(
+                "Startup / game loading" to Regex("(?i)(Starting .+|LoadExeFs|LoadNso|Loader|ROM|game mode|Docked|HOS-|service|fatal|exception|crash)"),
+                "GPU / Vulkan initialization" to Regex("(?i)(Vulkan|GPU trace:.*(init|device|driver)|LoadVulkanDriver|ApplyDriverPatches|Physical device|logical device)"),
+                "GPFIFO / command processing" to Regex("(?i)(GPFIFO|pushbuffer|MacroState|MacroInterpreter|command batch|command executor)"),
+                "Maxwell3D / draw decisions" to Regex("(?i)(Maxwell3D|deferred draw|render decision|draw active|Draw(Indexed)?(Instanced|Indirect)|CheckRenderEnable|draw call)"),
+                "Render targets / resources" to Regex("(?i)(render target|framebuffer|texture view|descriptor|constant buffer|vertex buffer|index buffer|surface)"),
+                "Shader translation" to Regex("(?i)(graphics shader translation|compute shader translation|shader hash|shader stage|TranslateProgram)"),
+                "SPIR-V / shader modules" to Regex("(?i)(SPIR-V|shader module|EmitSPIRV|spirv)"),
+                "Graphics pipeline" to Regex("(?i)(graphics pipeline|pipeline creation|pipeline queued|pipeline compile|FindOrCreate|pipeline cache)"),
+                "Vulkan execution / synchronization" to Regex("(?i)(vkQueueSubmit|QueueSubmit|queue submit|Vulkan executor|fence|semaphore|command buffer|device lost|VK_ERROR)"),
+                "Swapchain / Android presentation" to Regex("(?i)(swapchain|Present|present|GraphicBufferProducer|DequeueBuffer|QueueBuffer|frame queued|Surface|BufferQueue|ANativeWindow)"),
+                "Errors / warnings / failures" to Regex("(?i)(\\b(error|warning|fatal|exception|crash|failed|failure|assert|timeout|device lost)\\b|SIGSEGV|SIGABRT)")
             )
-            val matches = lines.filter { importantLine.containsMatchIn(it) }.takeLast(1200)
-            val report = buildString {
-                appendLine("STRATO GPU DIAGNOSTIC REPORT")
-                appendLine("Total log lines: ${lines.size}")
-                appendLine("Selected diagnostic lines: ${matches.size}")
-                appendLine()
-                val checks = listOf(
-                    "GPU / Vulkan initialization" to Regex("(?i)(Vulkan|GPU trace:.*(init|device|driver))"),
-                    "GPFIFO / macro processing" to Regex("(?i)(GPFIFO|MacroState|MacroInterpreter)"),
-                    "Draw calls" to Regex("(?i)(DrawInstanced|DrawIndexedInstanced|DrawIndexedIndirect|CheckRenderEnable)"),
-                    "Shader / SPIR-V" to Regex("(?i)(shader|SPIR-V)"),
-                    "Graphics pipeline" to Regex("(?i)(graphics pipeline|pipeline creation|CreateGraphicsPipeline)"),
-                    "Vulkan queue submission" to Regex("(?i)(vkQueueSubmit|queue submit|Vulkan executor submission)"),
-                    "Android presentation" to Regex("(?i)(Present|GraphicBufferProducer|DequeueBuffer|QueueBuffer|frame queued)")
-                )
-                checks.forEach { (label, regex) ->
-                    val status = if (lines.any { regex.containsMatchIn(it) }) "FOUND" else "NOT FOUND"
-                    appendLine("[$status] $label")
-                }
-                appendLine()
-                appendLine("---- FILTERED LOG ----")
-                matches.forEach { appendLine(it) }
-                if (matches.isEmpty()) appendLine("No matching diagnostic lines found.")
-                if (lines.size > matches.size) {
-                    appendLine()
-                    appendLine("Note: Filtered report only; original full log is preserved in Strato.")
-                }
+
+            val selectedIndexes = sortedSetOf<Int>()
+            val categoryCounts = mutableListOf<Pair<String, Int>>()
+            categories.forEach { (label, regex) ->
+                val indexes = lines.indices.filter { regex.containsMatchIn(lines[it]) }
+                categoryCounts += label to indexes.size
+                indexes.takeLast(90).forEach { selectedIndexes.add(it) }
             }
+
+            // Keep the final activity and latest failures even when wording is unfamiliar.
+            (lines.size - 100).coerceAtLeast(0).until(lines.size).forEach { selectedIndexes.add(it) }
+            val errorRegex = categories.last().second
+            val errorIndexes = lines.indices.filter { errorRegex.containsMatchIn(lines[it]) }
+            errorIndexes.takeLast(100).forEach { selectedIndexes.add(it) }
+
+            val report = buildString {
+                appendLine("STRATO CONSOLIDATED GPU DIAGNOSTIC REPORT")
+                appendLine("Total log lines: \${lines.size}")
+                appendLine("Selected unique lines: \${selectedIndexes.size}")
+                appendLine("Per subsystem: up to 90 recent lines; final 100 log lines; latest 100 error lines")
+                appendLine()
+                categoryCounts.forEach { (label, count) ->
+                    val status = if (count > 0) "FOUND" else "NOT FOUND"
+                    appendLine("[\$status] \$label: \$count matching lines")
+                }
+                appendLine()
+                appendLine("---- RECENT ERROR CONTEXT ----")
+                if (errorIndexes.isEmpty()) appendLine("No matching error/failure lines found.")
+                else errorIndexes.takeLast(100).forEach { appendLine("[\${it + 1}] \${lines[it]}") }
+                appendLine()
+                appendLine("---- SUBSYSTEM TRACE (chronological; source line numbers included) ----")
+                selectedIndexes.forEach { index -> appendLine("[\${index + 1}] \${lines[index]}") }
+                appendLine()
+                appendLine("Full original log remains available through Strato's Share full log option.")
+            }
+
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("Strato GPU diagnostic report", report))
-            Snackbar.make(findViewById(android.R.id.content), "GPU diagnostic report copied (${matches.size} lines)", Snackbar.LENGTH_LONG).show()
+            clipboard.setPrimaryClip(ClipData.newPlainText("Strato consolidated GPU diagnostic report", report))
+            Snackbar.make(findViewById(android.R.id.content), "Consolidated GPU report copied (\${selectedIndexes.size} lines)", Snackbar.LENGTH_LONG).show()
         } catch (exception: Exception) {
-            Snackbar.make(findViewById(android.R.id.content), "Could not generate GPU report: ${exception.message}", Snackbar.LENGTH_LONG).show()
+            Snackbar.make(findViewById(android.R.id.content), "Could not generate GPU report: \${exception.message}", Snackbar.LENGTH_LONG).show()
         }
     }
 
