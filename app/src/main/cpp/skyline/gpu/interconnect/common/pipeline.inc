@@ -116,4 +116,36 @@ namespace skyline::gpu::interconnect {
             texture
         };
     }
+    static std::pair<vk::DescriptorImageInfo, TextureView *> GetStorageImageBinding(InterconnectContext &ctx, const auto &desc,
+                                                                                     Textures &textures, BindlessHandle handle,
+                                                                                     vk::PipelineStageFlagBits dstStage,
+                                                                                     vk::PipelineStageFlags &srcStageMask, vk::PipelineStageFlags &dstStageMask) {
+        auto texture{textures.GetTexture(ctx, handle.textureIndex, desc.type)};
+        ctx.executor.AttachTexture(texture);
+
+        if (texture->texture->layout != vk::ImageLayout::eGeneral)
+            texture->texture->TransitionLayout(vk::ImageLayout::eGeneral);
+        if (desc.is_written) {
+            texture->texture->PrepareShaderWrite(dstStage, srcStageMask, dstStageMask);
+            texture->texture->MarkGpuDirty(ctx.executor.usageTracker);
+        } else {
+            texture->texture->PopulateReadBarrier(dstStage, srcStageMask, dstStageMask);
+        }
+
+        // Storage descriptors require identity swizzles and exactly one mip.
+        auto range{texture->range};
+        range.levelCount = 1;
+        auto storageView{texture->texture->GetView(texture->type, range, texture->format, {})};
+        auto imageView{storageView->GetView()};
+
+        return {
+            vk::DescriptorImageInfo{
+                .sampler = nullptr,
+                .imageView = imageView,
+                .imageLayout = vk::ImageLayout::eGeneral,
+            },
+            texture
+        };
+    }
+
 }
