@@ -116,6 +116,13 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
 
     __attribute__((always_inline)) void Maxwell3D::FlushDeferredDraw() {
         if (batchEnableState.drawActive) {
+            static u32 gpuTraceDeferredDrawCount{};
+            if (gpuTraceDeferredDrawCount < 256) {
+                LOGI("GPU trace: Maxwell3D deferred draw #{} (indexed: {}, topology: {}, count: {}, first: {}, instances: {}, vertex offset: {}, first instance: {})",
+                     ++gpuTraceDeferredDrawCount, deferredDraw.indexed, static_cast<u32>(deferredDraw.drawTopology),
+                     deferredDraw.drawCount, deferredDraw.drawFirst, deferredDraw.instanceCount,
+                     deferredDraw.drawBaseVertex, deferredDraw.drawBaseInstance);
+            }
             batchEnableState.drawActive = false;
             if (CheckRenderEnable())
                 interconnect.Draw(deferredDraw.drawTopology, *registers.streamOutputEnable, deferredDraw.indexed, deferredDraw.drawCount, deferredDraw.drawFirst, deferredDraw.instanceCount, deferredDraw.drawBaseVertex, deferredDraw.drawBaseInstance);
@@ -137,6 +144,12 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
 
         bool redundant{registers.raw[method] == argument};
         u32 origRegisterValue{registers.raw[method]};
+        static u32 gpuTraceMaxwellMethodCount{};
+        if (gpuTraceMaxwellMethodCount < 128) {
+            LOGI("GPU trace: Maxwell3D method #{} (method: 0x{:03X}, argument: 0x{:08X}, previous: 0x{:08X}, redundant: {}, draw active: {}, constant buffer active: {})",
+                 ++gpuTraceMaxwellMethodCount, method, argument, origRegisterValue, redundant,
+                 static_cast<bool>(batchEnableState.drawActive), static_cast<bool>(batchEnableState.constantBufferActive));
+        }
         registers.raw[method] = argument;
 
         if (batchEnableState.raw) {
@@ -488,6 +501,12 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
     }
 
     void Maxwell3D::FlushEngineState() {
+        static u32 gpuTraceFlushEngineStateCount{};
+        if (gpuTraceFlushEngineStateCount < 32) {
+            LOGI("GPU trace: Maxwell3D FlushEngineState #{} (draw active: {}, constant buffer active: {})",
+                 ++gpuTraceFlushEngineStateCount, static_cast<bool>(batchEnableState.drawActive),
+                 static_cast<bool>(batchEnableState.constantBufferActive));
+        }
         FlushDeferredDraw();
 
         if (batchEnableState.constantBufferActive) {
