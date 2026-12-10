@@ -5,6 +5,9 @@
 
 package org.stratoemu.strato
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -25,6 +28,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import org.stratoemu.strato.adapter.*
@@ -39,6 +43,7 @@ import org.stratoemu.strato.settings.EmulationSettings
 import org.stratoemu.strato.settings.SettingsActivity
 import org.stratoemu.strato.utils.GpuDriverHelper
 import org.stratoemu.strato.utils.WindowInsetsHelper
+import java.io.IOException
 import javax.inject.Inject
 import kotlin.math.ceil
 import com.google.android.material.R as MaterialR
@@ -133,11 +138,12 @@ class MainActivity : AppCompatActivity() {
             binding.logIcon.setOnClickListener {
                 val file = DocumentFile.fromSingleUri(this@MainActivity, DocumentsContract.buildDocumentUri(DocumentsProvider.AUTHORITY, "${DocumentsProvider.ROOT_ID}/logs/emulation.log"))!!
                 if (file.exists() && file.length() != 0L) {
-                    val intent = Intent(Intent.ACTION_SEND)
-                        .setDataAndType(file.uri, "text/plain")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        .putExtra(Intent.EXTRA_STREAM, file.uri)
-                    startActivity(Intent.createChooser(intent, getString(R.string.log_share_prompt)))
+                    MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle("Diagnostic logs")
+                        .setItems(arrayOf("Copy GPU diagnostic report", "Share full log")) { _, which ->
+                            if (which == 0) copyGpuDiagnosticReport(file.uri) else shareFullLog(file.uri)
+                        }
+                        .show()
                 } else {
                     Snackbar.make(this@MainActivity.findViewById(android.R.id.content), getString(R.string.logs_not_found), Snackbar.LENGTH_SHORT).show()
                 }
@@ -152,6 +158,61 @@ class MainActivity : AppCompatActivity() {
         window.decorView.findViewById<View>(android.R.id.content).viewTreeObserver.addOnTouchModeChangeListener { isInTouchMode ->
             refreshIconVisible = !isInTouchMode
         }
+    }
+
+    /**
+     * Copies a compact, GPU-focused report so users do not need to manually search
+     * or paste the complete emulator log.
+     */
+    private fun copyGpuDiagnosticReport(uri: Uri) {
+        try {
+            val lines = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readLines() }
+                ?: throw IOException("Unable to open emulator log")
+            val importantLine = Regex(
+                "(?i)(GPU trace:|GPFIFO|Maxwell3D|Macro(State|Interpreter)|Draw(Indexed)?(Instanced|Indirect)|CheckRenderEnable|shader|SPIR-V|pipeline|vkQueueSubmit|queue submit|Vulkan|present|GraphicBufferProducer|DequeueBuffer|QueueBuffer|swapchain|framebuffer|validation|\\b(error|warning|fatal|exception|crash|failed|failure)\\b)"
+            )
+            val matches = lines.filter { importantLine.containsMatchIn(it) }.takeLast(1200)
+            val report = buildString {
+                appendLine("STRATO GPU DIAGNOSTIC REPORT")
+                appendLine("Total log lines: \${lines.size}")
+                appendLine("Selected diagnostic lines: \${matches.size}")
+                appendLine()
+                val checks = listOf(
+                    "GPU / Vulkan initialization" to Regex("(?i)(Vulkan|GPU trace:.*(init|device|driver))"),
+                    "GPFIFO / macro processing" to Regex("(?i)(GPFIFO|MacroState|MacroInterpreter)"),
+                    "Draw calls" to Regex("(?i)(DrawInstanced|DrawIndexedInstanced|DrawIndexedIndirect|CheckRenderEnable)"),
+                    "Shader / SPIR-V" to Regex("(?i)(shader|SPIR-V)"),
+                    "Graphics pipeline" to Regex("(?i)(graphics pipeline|pipeline creation|CreateGraphicsPipeline)"),
+                    "Vulkan queue submission" to Regex("(?i)(vkQueueSubmit|queue submit|Vulkan executor submission)"),
+                    "Android presentation" to Regex("(?i)(Present|GraphicBufferProducer|DequeueBuffer|QueueBuffer|frame queued)")
+                )
+                checks.forEach { (label, regex) ->
+                    val status = if (lines.any { regex.containsMatchIn(it) }) "FOUND" else "NOT FOUND"
+                    appendLine("[$status] $label")
+                }
+                appendLine()
+                appendLine("---- FILTERED LOG ----")
+                matches.forEach { appendLine(it) }
+                if (matches.isEmpty()) appendLine("No matching diagnostic lines found.")
+                if (lines.size > matches.size) {
+                    appendLine()
+                    appendLine("Note: Filtered report only; original full log is preserved in Strato.")
+                }
+            }
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Strato GPU diagnostic report", report))
+            Snackbar.make(findViewById(android.R.id.content), "GPU diagnostic report copied (\${matches.size} lines)", Snackbar.LENGTH_LONG).show()
+        } catch (exception: Exception) {
+            Snackbar.make(findViewById(android.R.id.content), "Could not generate GPU report: \${exception.message}", Snackbar.LENGTH_LONG).show()
+        }
+    }
+
+    private fun shareFullLog(uri: Uri) {
+        val intent = Intent(Intent.ACTION_SEND)
+            .setDataAndType(uri, "text/plain")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra(Intent.EXTRA_STREAM, uri)
+        startActivity(Intent.createChooser(intent, getString(R.string.log_share_prompt)))
     }
 
     private fun setAppListDecoration() {
