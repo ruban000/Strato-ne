@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright © 2020 Skyline Team and Contributors (https://github.com/skyline-emu/)
 
-#include <atomic>
 #include <gpu.h>
 #include <common/signal.h>
 #include <common/settings.h>
@@ -13,8 +12,6 @@
 #include "macro/macro_state.h"
 
 namespace skyline::soc::gm20b {
-    static std::atomic<u32> gpuTraceGpfifoPushCount{};
-
     /**
      * @brief A single pushbuffer method header that describes a compressed method sequence
      * @url https://github.com/NVIDIA/open-gpu-doc/blob/ab27fc22db5de0d02a4cabe08e555663b62db4d4/manuals/volta/gv100/dev_ram.ref.txt#L850
@@ -93,12 +90,6 @@ namespace skyline::soc::gm20b {
         thread(std::thread(&ChannelGpfifo::Run, this)) {}
 
     void ChannelGpfifo::SendFull(u32 method, GpfifoArgument argument, SubchannelId subChannel, bool lastCall) {
-        static u32 loggedFullMethodCalls{};
-        if (loggedFullMethodCalls < 64) {
-            LOGI("GPU trace: GPFIFO full method dispatch #{} (method: 0x{:03X}, subchannel: {}, argument: 0x{:08X}, last: {})",
-                 loggedFullMethodCalls + 1, method, static_cast<u32>(subChannel), static_cast<u32>(*argument), lastCall);
-            loggedFullMethodCalls++;
-        }
         if (method < engine::GPFIFO::RegisterCount) {
             gpfifoEngine.CallMethod(method, *argument);
         } else if (method < engine::EngineMethodsEnd) { [[likely]]
@@ -125,12 +116,6 @@ namespace skyline::soc::gm20b {
     }
 
     void ChannelGpfifo::SendPure(u32 method, u32 argument, SubchannelId subChannel) {
-        static u32 loggedPureMethodCalls{};
-        if (loggedPureMethodCalls < 64) {
-            LOGI("GPU trace: GPFIFO pure method dispatch #{} (method: 0x{:03X}, subchannel: {}, argument: 0x{:08X})",
-                 loggedPureMethodCalls + 1, method, static_cast<u32>(subChannel), argument);
-            loggedPureMethodCalls++;
-        }
         if (subChannel == SubchannelId::ThreeD) [[likely]] {
             channelCtx.maxwell3D.CallMethod(method, argument);
             return;
@@ -158,13 +143,6 @@ namespace skyline::soc::gm20b {
     }
 
     void ChannelGpfifo::SendPureBatchNonInc(u32 method, span<u32> arguments, SubchannelId subChannel) {
-        static u32 loggedPureBatches{};
-        if (loggedPureBatches < 32) {
-            LOGI("GPU trace: GPFIFO pure non-incrementing batch #{} (method: 0x{:03X}, subchannel: {}, arguments: {}, first argument: 0x{:08X})",
-                 loggedPureBatches + 1, method, static_cast<u32>(subChannel), arguments.size(),
-                 arguments.empty() ? 0U : arguments.front());
-            loggedPureBatches++;
-        }
         switch (subChannel) {
             case SubchannelId::ThreeD:
                 channelCtx.maxwell3D.CallMethodBatchNonInc(method, arguments);
@@ -211,15 +189,6 @@ namespace skyline::soc::gm20b {
             }
         }()};
 
-        static u32 loggedPushBufferPayloads{};
-        if (loggedPushBufferPayloads < 64) {
-            LOGI("GPU trace: GPFIFO pushbuffer payload #{} (address: 0x{:X}, words: {})",
-                 ++loggedPushBufferPayloads, gpEntry.Address(), pushBuffer.size());
-            const size_t wordCount{pushBuffer.size() < 8 ? pushBuffer.size() : 8};
-            for (size_t i{}; i < wordCount; i++)
-                LOGI("GPU trace: GPFIFO payload word (entry: {}, index: {}, value: 0x{:08X})",
-                     loggedPushBufferPayloads, i, pushBuffer[i]);
-        }
 
         bool pushbufferDirty{false};
 
@@ -281,17 +250,6 @@ namespace skyline::soc::gm20b {
                     return;
 
             PushBufferMethodHeader methodHeader{.raw = *entry};
-            static u32 loggedPushBufferMethodHeaders{};
-            if (loggedPushBufferMethodHeaders < 256) {
-                LOGI("GPU trace: Pushbuffer method header #{} (entry address: 0x{:X}, word offset: {}, raw: 0x{:08X}, method: 0x{:03X}, subchannel: {}, secOp: {}, count/immediate: {})",
-                     loggedPushBufferMethodHeaders + 1, gpEntry.Address(), static_cast<size_t>(std::distance(pushBuffer.begin(), entry)),
-                     methodHeader.raw, static_cast<u32>(methodHeader.methodAddress), static_cast<u32>(methodHeader.methodSubChannel),
-                     static_cast<u32>(methodHeader.secOp),
-                     methodHeader.secOp == PushBufferMethodHeader::SecOp::ImmdDataMethod
-                         ? static_cast<u32>(methodHeader.immdData)
-                         : static_cast<u32>(methodHeader.methodCount));
-                loggedPushBufferMethodHeaders++;
-            }
 
             // Needed in order to check for methods split across multiple GpEntries
             ssize_t remainingEntries{std::distance(entry, pushBuffer.end()) - 1};
@@ -418,26 +376,21 @@ namespace skyline::soc::gm20b {
         try {
             bool channelLocked{};
 
-            static u32 loggedGpfifoEntries{};
-            static u32 loggedGpfifoProcessed{};
             static bool loggedFirstExecutorSubmit{};
             gpEntries.Process([this, &channelLocked](GpEntry gpEntry) {
                 LOGD("Processing pushbuffer: 0x{:X}, Size: 0x{:X}", gpEntry.Address(), +gpEntry.size);
-                if (loggedGpfifoEntries < 256) {
-                    LOGI("GPU trace: GPFIFO worker received entry #{} (address: 0x{:X}, words: {})",
-                         ++loggedGpfifoEntries, gpEntry.Address(), +gpEntry.size);
-                }
 
                 if (!channelLocked) {
                     channelCtx.Lock();
                     channelLocked = true;
                 }
 
-                Process(gpEntry);
-                if (loggedGpfifoProcessed < 256) {
-                    LOGI("GPU trace: GPFIFO worker finished entry #{} (address: 0x{:X}, words: {})",
-                         ++loggedGpfifoProcessed, gpEntry.Address(), +gpEntry.size);
+                static u32 loggedEntrySummaries{};
+                if (loggedEntrySummaries < 32 && gpEntry.size) {
+                    LOGI("GPU trace: GPFIFO processing entry #{} (address: 0x{:X}, words: {})",
+                         ++loggedEntrySummaries, gpEntry.Address(), +gpEntry.size);
                 }
+                Process(gpEntry);
             }, [this, &channelLocked]() {
                 // If we run out of GpEntries to process ensure we submit any remaining GPU work before waiting for more to arrive
                 LOGD("Finished processing pushbuffer batch");
@@ -471,27 +424,10 @@ namespace skyline::soc::gm20b {
     }
 
     void ChannelGpfifo::Push(span<GpEntry> entries) {
-        const u32 traceIndex{gpuTraceGpfifoPushCount.fetch_add(1, std::memory_order_relaxed)};
-        if (traceIndex < 128) {
-            LOGI("GPU trace: GPFIFO producer batch #{} (entries: {})", traceIndex + 1, entries.size());
-            const size_t loggedEntries{entries.size() < 8 ? entries.size() : 8};
-            for (size_t i{}; i < loggedEntries; i++) {
-                const auto &entry{entries[i]};
-                LOGI("GPU trace: GPFIFO producer entry (batch: {}, index: {}, address: 0x{:X}, words: {}, opcode: {}, fetch: {}, sync: {})",
-                     traceIndex + 1, i, entry.Address(), +entry.size, static_cast<u32>(entry.opcode),
-                     static_cast<u32>(entry.fetch), static_cast<u32>(entry.sync));
-            }
-        }
         gpEntries.Append(entries);
     }
 
     void ChannelGpfifo::Push(GpEntry entry) {
-        const u32 traceIndex{gpuTraceGpfifoPushCount.fetch_add(1, std::memory_order_relaxed)};
-        if (traceIndex < 128) {
-            LOGI("GPU trace: GPFIFO producer single entry #{} (address: 0x{:X}, words: {}, opcode: {}, fetch: {}, sync: {})",
-                 traceIndex + 1, entry.Address(), +entry.size, static_cast<u32>(entry.opcode),
-                 static_cast<u32>(entry.fetch), static_cast<u32>(entry.sync));
-        }
         gpEntries.Push(entry);
     }
 
