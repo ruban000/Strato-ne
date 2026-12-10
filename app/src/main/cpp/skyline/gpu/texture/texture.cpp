@@ -849,6 +849,10 @@ namespace skyline::gpu {
           sampleCount(vk::SampleCountFlagBits::e1),
           flags((gpu.traits.quirks.vkImageMutableFormatCostly && !*gpu.state.settings->disableUbwc) ? vk::ImageCreateFlags{} : vk::ImageCreateFlagBits::eMutableFormat),
           usage(vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled) {
+        // Only request storage usage for formats that advertise support.
+        if (gpu.vkPhysicalDevice.getFormatProperties(*format).optimalTilingFeatures & vk::FormatFeatureFlagBits::eStorageImage)
+            usage |= vk::ImageUsageFlagBits::eStorage;
+
         if (IsResolutionScaled()) {
             // Synchronization of a scaled texture blits between the guest-sized shadow image and the scaled backing, if the host
             // format doesn't support that then fall back to an unscaled backing for this texture. Colour surfaces are blitted with
@@ -1300,6 +1304,10 @@ namespace skyline::gpu {
 
         if (renderPassUsage == texture::RenderPassUsage::RenderTarget) {
             everUsedAsRt = true;
+            if (format->vkAspect & (vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil))
+                writeStageMask |= vk::PipelineStageFlagBits::eEarlyFragmentTests | vk::PipelineStageFlagBits::eLateFragmentTests;
+            else
+                writeStageMask |= vk::PipelineStageFlagBits::eColorAttachmentOutput;
             pendingStageMask = vk::PipelineStageFlagBits::eVertexShader |
                 vk::PipelineStageFlagBits::eTessellationControlShader |
                 vk::PipelineStageFlagBits::eTessellationEvaluationShader |
@@ -1308,6 +1316,7 @@ namespace skyline::gpu {
                 vk::PipelineStageFlagBits::eComputeShader;
             readStageMask = {};
         } else if (renderPassUsage == texture::RenderPassUsage::None) {
+            writeStageMask = {};
             pendingStageMask = {};
             readStageMask = {};
         }
@@ -1321,6 +1330,22 @@ namespace skyline::gpu {
         return readStageMask;
     }
 
+    void Texture::PrepareShaderWrite(vk::PipelineStageFlagBits stage, vk::PipelineStageFlags &srcStageMask, vk::PipelineStageFlags &dstStageMask) {
+        if (writeStageMask || readStageMask) {
+            srcStageMask |= writeStageMask | readStageMask;
+            dstStageMask |= stage;
+        }
+        everUsedAsRt = true;
+        writeStageMask |= stage;
+        pendingStageMask = vk::PipelineStageFlagBits::eVertexShader |
+            vk::PipelineStageFlagBits::eTessellationControlShader |
+            vk::PipelineStageFlagBits::eTessellationEvaluationShader |
+            vk::PipelineStageFlagBits::eGeometryShader |
+            vk::PipelineStageFlagBits::eFragmentShader |
+            vk::PipelineStageFlagBits::eComputeShader;
+        readStageMask = {};
+    }
+
     void Texture::PopulateReadBarrier(vk::PipelineStageFlagBits dstStage, vk::PipelineStageFlags &srcStageMask, vk::PipelineStageFlags &dstStageMask) {
         if (!guest)
             return;
@@ -1330,10 +1355,7 @@ namespace skyline::gpu {
         if (!(pendingStageMask & dstStage))
             return;
 
-        if (format->vkAspect & (vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil))
-            srcStageMask |= vk::PipelineStageFlagBits::eEarlyFragmentTests | vk::PipelineStageFlagBits::eLateFragmentTests;
-        else if (format->vkAspect & vk::ImageAspectFlagBits::eColor)
-            srcStageMask |= vk::PipelineStageFlagBits::eColorAttachmentOutput;
+        srcStageMask |= writeStageMask;
 
         pendingStageMask &= ~dstStage;
         dstStageMask |= dstStage;
