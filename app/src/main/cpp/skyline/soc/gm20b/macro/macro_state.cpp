@@ -84,6 +84,12 @@ namespace skyline::soc::gm20b {
 
     void MacroState::Execute(u32 position, span<GpfifoArgument> args, engine::MacroEngineBase *targetEngine, const std::function<void(void)> &flushCallback) {
         size_t offset{macroPositions[position]};
+        static u32 gpuTraceMacroExecuteCount{};
+        const bool traceMacroExecute{gpuTraceMacroExecuteCount < 32};
+        if (traceMacroExecute) {
+            LOGI("GPU trace: MacroState execute #{} (position: {}, code offset: 0x{:X}, arguments: {})",
+                 ++gpuTraceMacroExecuteCount, position, offset, args.size());
+        }
 
         if (invalidatePending) {
             macroHleFunctions.fill({});
@@ -97,9 +103,21 @@ namespace skyline::soc::gm20b {
             hleEntry.valid = true;
         }
 
-        if (macroHleFunctions[position].function && macroHleFunctions[position].function(offset, args, targetEngine, flushCallback))
-            return;
+        if (macroHleFunctions[position].function) {
+            static u32 gpuTraceMacroHleCount{};
+            if (gpuTraceMacroHleCount < 32) {
+                LOGI("GPU trace: MacroState HLE dispatch #{} (position: {}, code offset: 0x{:X})",
+                     ++gpuTraceMacroHleCount, position, offset);
+            }
+            if (macroHleFunctions[position].function(offset, args, targetEngine, flushCallback))
+                return;
+        }
 
+        static u32 gpuTraceMacroInterpreterCount{};
+        if (gpuTraceMacroInterpreterCount < 32) {
+            LOGI("GPU trace: MacroState interpreter dispatch #{} (position: {}, code offset: 0x{:X}, arguments: {})",
+                 ++gpuTraceMacroInterpreterCount, position, offset, args.size());
+        }
         if (AnyArgsDirty(args))
             flushCallback();
 
