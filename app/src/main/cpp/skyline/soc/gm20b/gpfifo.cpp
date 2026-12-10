@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright © 2020 Skyline Team and Contributors (https://github.com/skyline-emu/)
 
+#include <atomic>
 #include <gpu.h>
 #include <common/signal.h>
 #include <common/settings.h>
@@ -12,6 +13,8 @@
 #include "macro/macro_state.h"
 
 namespace skyline::soc::gm20b {
+    static std::atomic<u32> gpuTraceGpfifoPushCount{};
+
     /**
      * @brief A single pushbuffer method header that describes a compressed method sequence
      * @url https://github.com/NVIDIA/open-gpu-doc/blob/ab27fc22db5de0d02a4cabe08e555663b62db4d4/manuals/volta/gv100/dev_ram.ref.txt#L850
@@ -468,10 +471,27 @@ namespace skyline::soc::gm20b {
     }
 
     void ChannelGpfifo::Push(span<GpEntry> entries) {
+        const u32 traceIndex{gpuTraceGpfifoPushCount.fetch_add(1, std::memory_order_relaxed)};
+        if (traceIndex < 128) {
+            LOGI("GPU trace: GPFIFO producer batch #{} (entries: {})", traceIndex + 1, entries.size());
+            const size_t loggedEntries{std::min<size_t>(entries.size(), 8)};
+            for (size_t i{}; i < loggedEntries; i++) {
+                const auto &entry{entries[i]};
+                LOGI("GPU trace: GPFIFO producer entry (batch: {}, index: {}, address: 0x{:X}, words: {}, opcode: {}, fetch: {}, sync: {})",
+                     traceIndex + 1, i, entry.Address(), +entry.size, static_cast<u32>(entry.opcode),
+                     static_cast<u32>(entry.fetch), static_cast<u32>(entry.sync));
+            }
+        }
         gpEntries.Append(entries);
     }
 
     void ChannelGpfifo::Push(GpEntry entry) {
+        const u32 traceIndex{gpuTraceGpfifoPushCount.fetch_add(1, std::memory_order_relaxed)};
+        if (traceIndex < 128) {
+            LOGI("GPU trace: GPFIFO producer single entry #{} (address: 0x{:X}, words: {}, opcode: {}, fetch: {}, sync: {})",
+                 traceIndex + 1, entry.Address(), +entry.size, static_cast<u32>(entry.opcode),
+                 static_cast<u32>(entry.fetch), static_cast<u32>(entry.sync));
+        }
         gpEntries.Push(entry);
     }
 
