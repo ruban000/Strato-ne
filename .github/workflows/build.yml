@@ -78,8 +78,11 @@ jobs:
       - name: Install Android NDK, CMake and Ninja
         run: |
           sdkmanager "ndk;${NDK_VERSION}" "cmake;3.22.1"
-          sudo apt-get update
-          sudo apt-get install -y ninja-build
+          # Ubuntu 26.04 runner image currently has incomplete apt sources.
+          # Install the standalone Ninja binary from its Python wheel instead.
+          python3 -m pip install --break-system-packages --user ninja
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          command -v ninja
           ln -sf "$(command -v ninja)" ./ninja
 
       - name: Restore C/C++ compiler cache
@@ -115,7 +118,7 @@ jobs:
           ./gradlew --no-daemon --stacktrace --build-cache --parallel assembleMainlineRelease
 
       - name: Show CCache Stats
-        if: always()
+        if: success()
         run: ccache --show-stats
 
       - name: Compute git short sha
