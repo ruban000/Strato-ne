@@ -474,7 +474,7 @@ namespace skyline::soc::gm20b {
         const u32 traceIndex{gpuTraceGpfifoPushCount.fetch_add(1, std::memory_order_relaxed)};
         if (traceIndex < 128) {
             LOGI("GPU trace: GPFIFO producer batch #{} (entries: {})", traceIndex + 1, entries.size());
-            const size_t loggedEntries{std::min<size_t>(entries.size(), 8)};
+            const size_t loggedEntries{entries.size() < 8 ? entries.size() : 8};
             for (size_t i{}; i < loggedEntries; i++) {
                 const auto &entry{entries[i]};
                 LOGI("GPU trace: GPFIFO producer entry (batch: {}, index: {}, address: 0x{:X}, words: {}, opcode: {}, fetch: {}, sync: {})",
