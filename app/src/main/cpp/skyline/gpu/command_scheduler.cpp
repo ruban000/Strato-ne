@@ -94,6 +94,11 @@ namespace skyline::gpu {
         {
             try {
                 std::scoped_lock lock{gpu.queueMutex};
+                static u32 gpuTraceQueueSubmitCount{};
+                const bool traceThisSubmit{gpuTraceQueueSubmitCount < 32};
+                if (traceThisSubmit)
+                    LOGI("GPU trace: vkQueueSubmit begin #{} (wait semaphores: {}, signal semaphores: {})",
+                         ++gpuTraceQueueSubmitCount, fullWaitSemaphores.size(), fullSignalSemaphores.size());
                 gpu.vkQueue.submit(vk::SubmitInfo{
                     .commandBufferCount = 1,
                     .pCommandBuffers = &*commandBuffer,
@@ -103,6 +108,8 @@ namespace skyline::gpu {
                     .signalSemaphoreCount = static_cast<u32>(fullSignalSemaphores.size()),
                     .pSignalSemaphores = fullSignalSemaphores.data(),
                 }, cycle->fence);
+                if (traceThisSubmit)
+                    LOGI("GPU trace: vkQueueSubmit returned successfully");
             } catch (const vk::DeviceLostError &e) {
                 // Wait 5 seconds to give traces etc. time to settle
                 std::this_thread::sleep_for(std::chrono::seconds(5));
