@@ -386,9 +386,10 @@ namespace skyline::soc::gm20b {
 
         try {
             bool channelLocked{};
+            u32 processedEntries{};
+            u32 drainedBatches{};
 
-            static bool loggedFirstExecutorSubmit{};
-            gpEntries.Process([this, &channelLocked](GpEntry gpEntry) {
+            gpEntries.Process([this, &channelLocked, &processedEntries](GpEntry gpEntry) {
                 LOGD("Processing pushbuffer: 0x{:X}, Size: 0x{:X}", gpEntry.Address(), +gpEntry.size);
 
                 if (!channelLocked) {
@@ -396,26 +397,39 @@ namespace skyline::soc::gm20b {
                     channelLocked = true;
                 }
 
-                static u32 loggedEntrySummaries{};
-                if (loggedEntrySummaries < 32 && gpEntry.size) {
-                    LOGI("GPU trace: GPFIFO processing entry #{} (address: 0x{:X}, words: {})",
-                         ++loggedEntrySummaries, gpEntry.Address(), +gpEntry.size);
+                static std::atomic<u32> loggedEntrySummaries{};
+                u32 entrySummary{loggedEntrySummaries.fetch_add(1, std::memory_order_relaxed)};
+                if (entrySummary < 64 && gpEntry.size) {
+                    LOGI("GPU trace: GPFIFO worker received entry #{} (address: 0x{:X}, words: {})",
+                         entrySummary + 1, gpEntry.Address(), +gpEntry.size);
                 }
+
                 Process(gpEntry);
-            }, [this, &channelLocked]() {
-                // If we run out of GpEntries to process ensure we submit any remaining GPU work before waiting for more to arrive
-                LOGD("Finished processing pushbuffer batch");
+                processedEntries++;
+                if (entrySummary < 64 && gpEntry.size) {
+                    LOGI("GPU trace: GPFIFO worker finished entry #{} (total processed: {})",
+                         entrySummary + 1, processedEntries);
+                }
+            }, [this, &channelLocked, &processedEntries, &drainedBatches]() {
+                // This callback runs when the queue is empty, immediately before the worker waits for more entries.
+                u32 batchNumber{++drainedBatches};
+                if (batchNumber <= 64) {
+                    LOGI("GPU trace: GPFIFO batch #{} drained (entries processed: {}, channel locked: {})",
+                         batchNumber, processedEntries, channelLocked);
+                }
+
                 if (channelLocked) {
-                    if (!loggedFirstExecutorSubmit)
-                        LOGI("GPU trace: GPFIFO worker submitting first processed command batch to Vulkan executor");
+                    if (batchNumber <= 64)
+                        LOGI("GPU trace: GPFIFO batch #{} submitting pending commands to Vulkan", batchNumber);
                     channelCtx.executor.Submit();
-                    if (!loggedFirstExecutorSubmit) {
-                        LOGI("GPU trace: GPFIFO worker completed first Vulkan executor submission");
-                        loggedFirstExecutorSubmit = true;
-                    }
+                    if (batchNumber <= 64)
+                        LOGI("GPU trace: GPFIFO batch #{} Vulkan submission completed", batchNumber);
                     channelCtx.Unlock();
                     channelLocked = false;
                 }
+
+                if (batchNumber <= 64)
+                    LOGI("GPU trace: GPFIFO worker waiting for new queue entries after batch #{}", batchNumber);
             });
         } catch (const signal::SignalException &e) {
             if (e.signal != SIGINT) {
@@ -435,10 +449,21 @@ namespace skyline::soc::gm20b {
     }
 
     void ChannelGpfifo::Push(span<GpEntry> entries) {
+        static std::atomic<u32> loggedPushBatches{};
+        u32 pushBatch{loggedPushBatches.fetch_add(1, std::memory_order_relaxed)};
+        if (pushBatch < 64) {
+            LOGI("GPU trace: GPFIFO producer queued batch #{} ({} entries)", pushBatch + 1, entries.size());
+        }
         gpEntries.Append(entries);
     }
 
     void ChannelGpfifo::Push(GpEntry entry) {
+        static std::atomic<u32> loggedPushEntries{};
+        u32 pushEntry{loggedPushEntries.fetch_add(1, std::memory_order_relaxed)};
+        if (pushEntry < 128) {
+            LOGI("GPU trace: GPFIFO producer queued entry #{} (address: 0x{:X}, words: {})",
+                 pushEntry + 1, entry.Address(), +entry.size);
+        }
         gpEntries.Push(entry);
     }
 
