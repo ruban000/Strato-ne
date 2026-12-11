@@ -391,7 +391,7 @@ namespace skyline::gpu {
         std::scoped_lock lock{poolMutex};
 
         static u32 gpuTraceGraphicsShaderCount{};
-        const bool traceShader{gpuTraceGraphicsShaderCount < 24};
+        const bool traceShader{gpuTraceGraphicsShaderCount < 128};
         if (traceShader)
             LOGI("GPU trace: graphics shader translation begin #{} (hash: 0x{:016X}, stage: {}, code size: 0x{:X}, base: 0x{:X})",
                  ++gpuTraceGraphicsShaderCount, hash, static_cast<u32>(stage), binary.size(), baseOffset);
@@ -427,7 +427,7 @@ namespace skyline::gpu {
         std::scoped_lock lock{poolMutex};
 
         static u32 gpuTraceComputeShaderCount{};
-        const bool traceShader{gpuTraceComputeShaderCount < 16};
+        const bool traceShader{gpuTraceComputeShaderCount < 64};
         if (traceShader)
             LOGI("GPU trace: compute shader translation begin #{} (hash: 0x{:016X}, code size: 0x{:X}, base: 0x{:X}, workgroup: {}x{}x{})",
                  ++gpuTraceComputeShaderCount, hash, binary.size(), baseOffset,
@@ -445,7 +445,7 @@ namespace skyline::gpu {
         std::scoped_lock lock{poolMutex};
 
         static u32 gpuTraceShaderCompileCount{};
-        const bool traceShader{gpuTraceShaderCompileCount < 32};
+        const bool traceShader{gpuTraceShaderCompileCount < 128};
         if (traceShader)
             LOGI("GPU trace: SPIR-V emission begin #{} (shader hash: 0x{:016X})", ++gpuTraceShaderCompileCount, hash);
 
