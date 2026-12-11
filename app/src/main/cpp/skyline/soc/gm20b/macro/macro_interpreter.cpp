@@ -43,12 +43,14 @@ namespace skyline::soc::gm20b::engine {
             const u32 srcA{opcode->srcA};
             const u32 srcB{opcode->srcB};
             const i32 immediate{opcode->immediate};
-            const bool exit{opcode->exit};
+            const bool exit{opcode->exit != 0};
+            const u16 method{methodAddress.address};
+            const u16 increment{methodAddress.increment};
             LOGI("GPU trace: MacroInterpreter instruction #{} (offset: 0x{:X}, raw: 0x{:08X}, operation: {}, assignment: {}, dest: {}, srcA: {}, srcB: {}, immediate: {}, exit: {}, delayed: {}, method: 0x{:03X}, increment: {}, r1: 0x{:08X}, r2: 0x{:08X}, r3: 0x{:08X})",
                  ++gpuTraceMacroInstructionCount, instructionOffset, opcode->raw,
                  static_cast<u32>(opcode->operation), static_cast<u32>(opcode->assignmentOperation),
                  dest, srcA, srcB, immediate, exit,
-                 delayedOpcode != nullptr, methodAddress.address, methodAddress.increment,
+                 delayedOpcode != nullptr, method, increment,
                  registers[1], registers[2], registers[3]);
         }
         switch (opcode->operation) {
