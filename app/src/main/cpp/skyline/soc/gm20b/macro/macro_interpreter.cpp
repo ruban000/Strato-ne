@@ -36,6 +36,16 @@ namespace skyline::soc::gm20b::engine {
     }
 
     __attribute__((always_inline)) bool MacroInterpreter::Step(Opcode *delayedOpcode) {
+        static u32 gpuTraceMacroInstructionCount{};
+        if (gpuTraceMacroInstructionCount < 512) {
+            const size_t instructionOffset{static_cast<size_t>(reinterpret_cast<u32 *>(opcode) - macroCode.data())};
+            LOGI("GPU trace: MacroInterpreter instruction #{} (offset: 0x{:X}, raw: 0x{:08X}, operation: {}, assignment: {}, dest: {}, srcA: {}, srcB: {}, immediate: {}, exit: {}, delayed: {}, method: 0x{:03X}, increment: {}, r1: 0x{:08X}, r2: 0x{:08X}, r3: 0x{:08X})",
+                 ++gpuTraceMacroInstructionCount, instructionOffset, opcode->raw,
+                 static_cast<u32>(opcode->operation), static_cast<u32>(opcode->assignmentOperation),
+                 opcode->dest, opcode->srcA, opcode->srcB, opcode->immediate, opcode->exit,
+                 delayedOpcode != nullptr, methodAddress.address, methodAddress.increment,
+                 registers[1], registers[2], registers[3]);
+        }
         switch (opcode->operation) {
             case Opcode::Operation::AluRegister: {
                 u32 result{HandleAlu(opcode->aluOperation, registers[opcode->srcA], registers[opcode->srcB])};
@@ -211,7 +221,7 @@ namespace skyline::soc::gm20b::engine {
 
     __attribute__((always_inline)) void MacroInterpreter::Send(u32 pArgument) {
         static u32 gpuTraceMacroSendCount{};
-        if (gpuTraceMacroSendCount < 64) {
+        if (gpuTraceMacroSendCount < 512) {
             const u16 method{methodAddress.address};
             const u16 increment{methodAddress.increment};
             const size_t instructionOffset{static_cast<size_t>(reinterpret_cast<u32 *>(opcode) - macroCode.data())};
