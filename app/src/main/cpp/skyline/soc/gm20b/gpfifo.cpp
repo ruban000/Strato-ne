@@ -252,7 +252,7 @@ namespace skyline::soc::gm20b {
             PushBufferMethodHeader methodHeader{.raw = *entry};
 
             static u32 gpuTracePushbufferHeaderCount{};
-            if (gpuTracePushbufferHeaderCount < 256) {
+            if (gpuTracePushbufferHeaderCount < 1024) {
                 const u32 traceMethodAddress{static_cast<u32>(methodHeader.methodAddress)};
                 const u32 traceSubchannel{static_cast<u32>(methodHeader.methodSubChannel)};
                 const u32 traceSecOp{static_cast<u32>(methodHeader.secOp)};
