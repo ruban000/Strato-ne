@@ -39,10 +39,15 @@ namespace skyline::soc::gm20b::engine {
         static u32 gpuTraceMacroInstructionCount{};
         if (gpuTraceMacroInstructionCount < 512) {
             const size_t instructionOffset{static_cast<size_t>(reinterpret_cast<u32 *>(opcode) - macroCode.data())};
+            const u32 dest{opcode->dest};
+            const u32 srcA{opcode->srcA};
+            const u32 srcB{opcode->srcB};
+            const i32 immediate{opcode->immediate};
+            const bool exit{opcode->exit};
             LOGI("GPU trace: MacroInterpreter instruction #{} (offset: 0x{:X}, raw: 0x{:08X}, operation: {}, assignment: {}, dest: {}, srcA: {}, srcB: {}, immediate: {}, exit: {}, delayed: {}, method: 0x{:03X}, increment: {}, r1: 0x{:08X}, r2: 0x{:08X}, r3: 0x{:08X})",
                  ++gpuTraceMacroInstructionCount, instructionOffset, opcode->raw,
                  static_cast<u32>(opcode->operation), static_cast<u32>(opcode->assignmentOperation),
-                 opcode->dest, opcode->srcA, opcode->srcB, opcode->immediate, opcode->exit,
+                 dest, srcA, srcB, immediate, exit,
                  delayedOpcode != nullptr, methodAddress.address, methodAddress.increment,
                  registers[1], registers[2], registers[3]);
         }
