@@ -89,6 +89,9 @@ namespace skyline {
             const DeviceState *state;
             u64 magic{constant::SkyTlsMagic};
             u64 svcPc{}; //!< Guest address of the currently executing SVC instruction
+            u64 svcLr{}; //!< Guest return address saved before the SVC trampoline
+            u64 svcFp{}; //!< Guest frame pointer at the SVC instruction
+            u64 svcSp{}; //!< Guest stack pointer at the SVC instruction
         };
 
         namespace guest {
