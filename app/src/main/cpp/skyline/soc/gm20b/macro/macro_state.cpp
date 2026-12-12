@@ -89,6 +89,41 @@ namespace skyline::soc::gm20b {
         if (traceMacroExecute) {
             LOGI("GPU trace: MacroState execute #{} (position: {}, code offset: 0x{:X}, arguments: {})",
                  ++gpuTraceMacroExecuteCount, position, offset, args.size());
+
+            // Dump only a bounded instruction window, stopping after the macro exit and its delay slot.
+            const size_t availableWords{offset < macroCode.size() ? macroCode.size() - offset : 0};
+            size_t dumpWords{std::min<size_t>(availableWords, 64)};
+            for (size_t i{}; i < dumpWords; ++i) {
+                if (macroCode[offset + i] & (1u << 14)) {
+                    dumpWords = std::min(dumpWords, i + 2);
+                    break;
+                }
+            }
+
+            std::string macroWords;
+            for (size_t i{}; i < dumpWords; ++i)
+                macroWords += fmt::format("{}0x{:08X}", i ? ", " : "", macroCode[offset + i]);
+            LOGI("GPU trace: MacroState words (position: {}, offset: 0x{:X}, dumped: {}, available: {}): [{}]",
+                 position, offset, dumpWords, availableWords, macroWords);
+
+            struct HleHashCandidate {
+                size_t words;
+                u32 expectedHash;
+                const char *name;
+            };
+            constexpr std::array<HleHashCandidate, 3> candidates{{
+                {0x12, 0x02FDD711, "DrawInstanced"},
+                {0x17, 0xDBC3B762, "DrawInstancedIndexedIndirect"},
+                {0x1F, 0xDA07F4E5, "DrawInstancedIndexedIndirectCbuf"}
+            }};
+            for (const auto &candidate : candidates) {
+                if (candidate.words <= availableWords) {
+                    const u32 actualHash{XXH32(macroCode.data() + offset, candidate.words * sizeof(u32), 0)};
+                    LOGI("GPU trace: MacroState HLE hash (position: {}, candidate: {}, words: {}, actual: 0x{:08X}, expected: 0x{:08X}, match: {})",
+                         position, candidate.name, candidate.words, actualHash, candidate.expectedHash,
+                         actualHash == candidate.expectedHash);
+                }
+            }
         }
 
         if (invalidatePending) {
