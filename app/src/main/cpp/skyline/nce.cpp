@@ -26,6 +26,14 @@ namespace skyline::nce {
 
         const auto &state{*ctx->state};
         auto svc{kernel::svc::SvcTable[svcId]};
+        if (svcId == 0x1C || svcId == 0x1D || svcId == 0x34 || svcId == 0x35) {
+            static std::atomic<u32> syncPcTraceCount{};
+            const u32 traceId{syncPcTraceCount.fetch_add(1, std::memory_order_relaxed)};
+            if (traceId < 256)
+                LOGI("CPU sync PC trace #{}: SVC 0x{:X} {} tid={} guestPc=0x{:X} x0=0x{:X} x1=0x{:X} x2=0x{:X} x3=0x{:X} x4=0x{:X} x5=0x{:X}",
+                    traceId + 1, svcId, svc ? svc.name : "Unknown", state.thread->id, ctx->svcPc,
+                    ctx->gpr.x0, ctx->gpr.x1, ctx->gpr.x2, ctx->gpr.x3, ctx->gpr.x4, ctx->gpr.x5);
+        }
         try {
             if (svc) [[likely]] {
                 TRACE_EVENT("kernel", perfetto::StaticString{svc.name});
@@ -347,7 +355,7 @@ namespace skyline::nce {
             auto instructionOffset{static_cast<size_t>(instruction - start)};
 
             if (svc.Verify()) {
-                size += 7;
+                size += 13;
                 offsets.push_back(instructionOffset);
             } else if (mrs.Verify()) {
                 if (mrs.srcReg == TpidrroEl0 || mrs.srcReg == TpidrEl0) {
@@ -374,7 +382,7 @@ namespace skyline::nce {
         return {util::AlignUp(size * sizeof(u32), constant::PageSize), offsets};
     }
 
-    void NCE::PatchCode(std::vector<u8> &text, u32 *patch, size_t patchSize, const std::vector<size_t> &offsets, size_t textOffset) {
+    void NCE::PatchCode(std::vector<u8> &text, u32 *patch, size_t patchSize, const std::vector<size_t> &offsets, size_t textOffset, u64 guestTextBase) {
         u32 *start{patch};
         u32 *end{patch + (patchSize / sizeof(u32))};
 
@@ -405,6 +413,12 @@ namespace skyline::nce {
                 *patch++ = 0xF81F0FFE; // STR LR, [SP, #-16]!
                 *patch = instructions::BL(static_cast<i32>(startOffset())).raw;
                 patch++;
+
+                /* Save the original guest SVC address in ThreadContext */
+                *patch++ = 0xD53BD041; // MRS X1, TPIDR_EL0
+                for (const auto &mov : instructions::MoveRegister(registers::X2, guestTextBase + offset * sizeof(u32)))
+                    *patch++ = mov ? mov : 0xD503201F; // NOP
+                *patch++ = 0xF9000000 | ((offsetof(ThreadContext, svcPc) / sizeof(u64)) << 10) | (1 << 5) | 2; // STR X2, [X1, #svcPc]
 
                 /* Jump to main SVC trampoline */
                 *patch++ = instructions::Movz(registers::W0, static_cast<u16>(svc.value)).raw;
