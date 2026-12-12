@@ -379,6 +379,12 @@ namespace skyline::kernel::type {
     void KProcess::ConditionVariableSignal(u32 *key, i32 amount) {
         TRACE_EVENT_FMT("kernel", "ConditionVariableSignal {}", fmt::ptr(key));
 
+        static std::atomic<u32> traceCount{};
+        const u32 traceId{traceCount.fetch_add(1, std::memory_order_relaxed)};
+        const bool trace{traceId < 256};
+        if (trace)
+            LOGI("CPU sync trace: ConditionVariableSignal #{} key={} amount={}", traceId + 1, fmt::ptr(key), amount);
+
         i32 waiterCount{amount};
         while (amount <= 0 || waiterCount) {
             std::shared_ptr<type::KThread> thread;
@@ -393,6 +399,8 @@ namespace skyline::kernel::type {
                     auto it{std::min_element(queue.first, queue.second, [](const SyncWaiters::value_type &lhs, const SyncWaiters::value_type &rhs) { return lhs.second->priority < rhs.second->priority; })};
                     thread = it->second;
                     conditionVariable = thread->waitConditionVariable;
+                    if (trace)
+                        LOGI("CPU sync trace: Signal #{} key={} queued={} selected tid={} priority={} cond={} mutex={} tag=0x{:X}", traceId + 1, fmt::ptr(key), std::distance(queue.first, queue.second), thread->id, thread->priority.load(), conditionVariable, fmt::ptr(thread->waitMutex), thread->waitTag);
                     #ifndef NDEBUG
                     if (conditionVariable != key)
                         LOGW("Condition variable mismatch: {} != {}", conditionVariable, fmt::ptr(key));
@@ -402,6 +410,8 @@ namespace skyline::kernel::type {
                     waiterCount--;
                 } else if (queue.first == queue.second) {
                     // If we didn't find a thread then we need to clear the boolean flag denoting that there are no more threads waiting on this conditional variable
+                    if (trace)
+                        LOGI("CPU sync trace: Signal #{} key={} found no queued waiters; clearing waiter flag", traceId + 1, fmt::ptr(key));
                     __atomic_store_n(key, false, __ATOMIC_SEQ_CST);
                     break;
                 }
@@ -444,6 +454,8 @@ namespace skyline::kernel::type {
                 thread->waitConditionVariable = nullptr;
                 thread->waitSignalled = true;
                 thread->waitResult = {};
+                if (trace)
+                    LOGI("CPU sync trace: Signal #{} woke/scheduled tid={} key={} result=0", traceId + 1, thread->id, fmt::ptr(key));
             }
         }
     }
