@@ -93,7 +93,7 @@ namespace skyline::loader {
 
         // Patch the executable (NCE and symbol hooks)
         if (patch.size > 0) {
-            state.nce->PatchCode(executable.text.contents, reinterpret_cast<u32 *>(base), patch.size, patch.offsets, hookSize, reinterpret_cast<u64>(executableGuestBase));
+            state.nce->PatchCode(executable.text.contents, reinterpret_cast<u32 *>(base), patch.size, patch.offsets, hookSize, reinterpret_cast<u64>(executableGuestBase + executable.text.offset));
             if (hookSize)
                 state.nce->WriteHookSection(executableSymbols, span<u8>{base + patch.size, hookSize}.cast<u32>());
         }
