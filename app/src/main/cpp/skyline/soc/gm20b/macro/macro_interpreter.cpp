@@ -236,13 +236,15 @@ namespace skyline::soc::gm20b::engine {
                  ++gpuTraceMacroSendCount, instructionOffset, method, pArgument, increment);
         }
         static u32 gpuTraceMacroDispatchCount{};
-        if (gpuTraceMacroDispatchCount < 256) {
+        const bool traceDispatch{gpuTraceMacroDispatchCount < 256};
+        const u16 dispatchedMethod{methodAddress.address};
+        if (traceDispatch) {
             LOGI("GPU trace: MacroInterpreter dispatch #{} (engine: {}, method: 0x{:03X}, argument: 0x{:08X})",
-                 ++gpuTraceMacroDispatchCount, static_cast<const void *>(engine), method, pArgument);
+                 ++gpuTraceMacroDispatchCount, static_cast<const void *>(engine), dispatchedMethod, pArgument);
         }
-        engine->CallMethodFromMacro(methodAddress.address, pArgument);
-        if (gpuTraceMacroDispatchCount <= 256) {
-            LOGI("GPU trace: MacroInterpreter dispatch returned (method: 0x{:03X})", method);
+        engine->CallMethodFromMacro(dispatchedMethod, pArgument);
+        if (traceDispatch) {
+            LOGI("GPU trace: MacroInterpreter dispatch returned (method: 0x{:03X})", dispatchedMethod);
         }
         methodAddress.address += methodAddress.increment;
     }
