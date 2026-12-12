@@ -6,6 +6,7 @@
 #include "gpu_channel.h"
 
 namespace skyline::service::nvdrv::device::nvhost {
+    static std::atomic<u32> gpuSubmitTraceCount{};
     GpuChannel::GpuChannel(const DeviceState &state, Driver &driver, Core &core, const SessionContext &ctx)
         : NvDevice(state, driver, core, ctx),
           smExceptionBreakpointIntReportEvent(std::make_shared<type::KEvent>(state, false)),
@@ -84,9 +85,11 @@ namespace skyline::service::nvdrv::device::nvhost {
                                          InOut<SubmitGpfifoFlags> flags,
                                          InOut<Fence> fence,
                                          span<soc::gm20b::GpEntry> gpEntries) {
-        LOGD("userAddress: 0x{:X}, numEntries: {},"
-                            "flags ( fenceWait: {}, fenceIncrement: {}, hwFormat: {}, suppressWfi: {}, incrementWithValue: {}),"
-                            "fence ( id: {}, threshold: {} )",
+        if (gpuSubmitTraceCount.fetch_add(1, std::memory_order_relaxed) < 256)
+            LOGI("GPU trace: SubmitGpfifo #{} address=0x{:X} entries={} fenceWait={} fenceIncrement={} hwFormat={} suppressWfi={} incrementWithValue={} inputFence=({}, {})",
+                 gpuSubmitTraceCount.load(std::memory_order_relaxed), userAddress, numEntries,
+                 +flags.fenceWait, +flags.fenceIncrement, +flags.hwFormat, +flags.suppressWfi,
+                 +flags.incrementWithValue, fence.id, fence.threshold);
                             userAddress, numEntries,
                             +flags.fenceWait, +flags.fenceIncrement, +flags.hwFormat, +flags.suppressWfi, +flags.incrementWithValue,
                             fence.id, fence.threshold);
@@ -117,6 +120,9 @@ namespace skyline::service::nvdrv::device::nvhost {
 
         u32 increment{(flags.fenceIncrement ? 2 : 0) + (flags.incrementWithValue ? fence.threshold : 0)};
         fence.threshold = core.syncpointManager.IncrementSyncpointMaxExt(channelSyncpoint, increment);
+        if (gpuSubmitTraceCount.load(std::memory_order_relaxed) <= 256)
+            LOGI("GPU trace: SubmitGpfifo result syncpoint=({}, {}) increment={}",
+                 fence.id, fence.threshold, increment);
 
         channelCtx->gpfifo.Push(gpEntries.subspan(0, numEntries));
 
