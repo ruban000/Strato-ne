@@ -7,6 +7,9 @@
 #include <fstream>
 #include <pthread.h>
 #include <thread>
+#include <sstream>
+#include <unordered_map>
+#include <vector>
 #include <common/base.h>
 #include <common/circular_queue.h>
 #include <android/log.h>
@@ -81,6 +84,10 @@ namespace skyline {
         size_t logFileBytes{}; //!< The amount of bytes written to the log file since it was last (re)opened
         bool logFileRotated{}; //!< If the log file has already been rotated during this session
         bool logFileFull{}; //!< If the log file has filled up after rotation and no more messages should be written to it
+        struct PhraseEntry { u32 id; bool declared{}; };
+        std::unordered_map<std::string, PhraseEntry> phraseDictionary;
+        u32 nextPhraseId{1};
+        static constexpr size_t MaxDictionaryEntries{4096};
         log_time_point start; //!< A time point when the logger was started, used as the base for all log timestamps
         std::atomic<log_time_point> stop; //!< A time point when the logger was stopped, used by the writer thread to know when to stop
 
@@ -195,19 +202,60 @@ namespace skyline {
             if (logFileFull)
                 return;
 
+            // Replace repeated four-word phrases in file logs with dictionary IDs.
+            // Android Logcat remains fully expanded and readable.
+            std::istringstream input{message.str};
+            std::vector<std::string> words;
+            for (std::string word; input >> word;)
+                words.emplace_back(std::move(word));
+
+            std::string compressed;
+            bool replaced{};
+            for (size_t i{}; i < words.size();) {
+                if (i + 4 <= words.size()) {
+                    std::string phrase{words[i]};
+                    for (size_t j{1}; j < 4; j++)
+                        phrase += " " + words[i + j];
+
+                    auto found{phraseDictionary.find(phrase)};
+                    if (found != phraseDictionary.end()) {
+                        auto &entry{found->second};
+                        if (!entry.declared) {
+                            auto definition{fmt::format("#DICT {} = {}\n", entry.id, phrase)};
+                            logFile << definition;
+                            logFileBytes += definition.size();
+                            entry.declared = true;
+                        }
+                        if (!compressed.empty())
+                            compressed += ' ';
+                        compressed += fmt::format("({})", entry.id);
+                        replaced = true;
+                        i += 4;
+                        continue;
+                    }
+
+                    if (phraseDictionary.size() < MaxDictionaryEntries)
+                        phraseDictionary.emplace(std::move(phrase), PhraseEntry{nextPhraseId++, false});
+                }
+
+                if (!compressed.empty())
+                    compressed += ' ';
+                compressed += words[i++];
+            }
+
+            const std::string &fileMessage{replaced ? compressed : message.str};
             // LEVEL__ | ______TIME | ____THREAD_____ | MESSAGE
             auto line{fmt::format(
                 "{:7} | {:>10} | {:^15} | {}\n",
                 levelTag[static_cast<u32>(message.level)],
                 duration_cast<microseconds>(message.time - start).count(),
                 message.threadContext->GetThreadName().data(),
-                message.str
+                fileMessage
             )};
             logFile << line;
             logFile.flush();
 
-            // Bound the size of the log file on disk as it would otherwise grow without limit during a long session, logcat output is unaffected
-            // The file is rotated once by starting it over, if it fills up again then file output stops for the rest of the session
+            // Bound the size of the log file on disk; logcat output is unaffected.
             logFileBytes += line.size();
             if (logFileBytes >= MaxLogFileSize) {
                 if (!logFileRotated) {
@@ -215,6 +263,8 @@ namespace skyline {
                     logFile.open(logPath, std::ios::trunc);
                     logFileBytes = 0;
                     logFileRotated = true;
+                    phraseDictionary.clear();
+                    nextPhraseId = 1;
                 } else {
                     logFileFull = true;
                 }
