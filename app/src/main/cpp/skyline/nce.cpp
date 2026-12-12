@@ -30,8 +30,8 @@ namespace skyline::nce {
             static std::atomic<u32> syncPcTraceCount{};
             const u32 traceId{syncPcTraceCount.fetch_add(1, std::memory_order_relaxed)};
             if (traceId < 256)
-                LOGI("CPU sync PC trace #{}: SVC 0x{:X} {} tid={} guestPc=0x{:X} x0=0x{:X} x1=0x{:X} x2=0x{:X} x3=0x{:X} x4=0x{:X} x5=0x{:X}",
-                    traceId + 1, svcId, svc ? svc.name : "Unknown", state.thread->id, ctx->svcPc,
+                LOGI("CPU sync frame trace #{}: SVC 0x{:X} {} tid={} guestPc=0x{:X} guestLr=0x{:X} guestFp=0x{:X} guestSp=0x{:X} x0=0x{:X} x1=0x{:X} x2=0x{:X} x3=0x{:X} x4=0x{:X} x5=0x{:X}",
+                    traceId + 1, svcId, svc ? svc.name : "Unknown", state.thread->id, ctx->svcPc, ctx->svcLr, ctx->svcFp, ctx->svcSp,
                     ctx->gpr.x0, ctx->gpr.x1, ctx->gpr.x2, ctx->gpr.x3, ctx->gpr.x4, ctx->gpr.x5);
         }
         try {
@@ -355,7 +355,7 @@ namespace skyline::nce {
             auto instructionOffset{static_cast<size_t>(instruction - start)};
 
             if (svc.Verify()) {
-                size += 13;
+                size += 19;
                 offsets.push_back(instructionOffset);
             } else if (mrs.Verify()) {
                 if (mrs.srcReg == TpidrroEl0 || mrs.srcReg == TpidrEl0) {
@@ -419,6 +419,14 @@ namespace skyline::nce {
                 for (const auto &mov : instructions::MoveRegister(registers::X2, guestTextBase + offset * sizeof(u32)))
                     *patch++ = mov ? mov : 0xD503201F; // NOP
                 *patch++ = 0xF9000000 | ((offsetof(ThreadContext, svcPc) / sizeof(u64)) << 10) | (1 << 5) | 2; // STR X2, [X1, #svcPc]
+
+                /* Capture the guest call frame. The guest LR was saved at [SP] above. */
+                *patch++ = 0xF94003E2; // LDR X2, [SP]
+                *patch++ = 0xF9000000 | ((offsetof(ThreadContext, svcLr) / sizeof(u64)) << 10) | (1 << 5) | 2; // STR X2, [X1, #svcLr]
+                *patch++ = 0xAA1D03E2; // MOV X2, X29
+                *patch++ = 0xF9000000 | ((offsetof(ThreadContext, svcFp) / sizeof(u64)) << 10) | (1 << 5) | 2; // STR X2, [X1, #svcFp]
+                *patch++ = 0x910043E2; // ADD X2, SP, #16 (restore original guest SP value)
+                *patch++ = 0xF9000000 | ((offsetof(ThreadContext, svcSp) / sizeof(u64)) << 10) | (1 << 5) | 2; // STR X2, [X1, #svcSp]
 
                 /* Jump to main SVC trampoline */
                 *patch++ = instructions::Movz(registers::W0, static_cast<u16>(svc.value)).raw;
