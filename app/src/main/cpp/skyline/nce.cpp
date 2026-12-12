@@ -21,6 +21,54 @@ namespace skyline::nce {
         return killAllThreads ? "ExitProcess" : "ExitThread";
     }
 
+    /**
+     * @brief Walks a bounded AArch64 guest frame chain using only readable mapped memory.
+     */
+    static void TraceGuestFrameChain(const DeviceState &state, u64 framePointer) {
+        constexpr size_t MaxGuestFrames{12};
+        constexpr size_t FrameRecordSize{sizeof(u64) * 2};
+        LOGI("CPU guest frame walk: start fp=0x{:X}, guestOffset=0x{:X}", framePointer, state.process->memory.guestOffset);
+
+        for (size_t depth{}; depth < MaxGuestFrames; ++depth) {
+            if (!framePointer || (framePointer & 0xF)) {
+                LOGI("CPU guest frame walk: stop at depth {} (null or unaligned fp=0x{:X})", depth, framePointer);
+                break;
+            }
+
+            auto chunk{state.process->memory.GetChunk(reinterpret_cast<u8 *>(framePointer))};
+            if (!chunk) {
+                LOGI("CPU guest frame walk: stop at depth {} (unmapped fp=0x{:X})", depth, framePointer);
+                break;
+            }
+
+            const auto chunkBase{reinterpret_cast<uintptr_t>(chunk->first)};
+            const auto address{static_cast<uintptr_t>(framePointer)};
+            if (!chunk->second.permission.r || address < chunkBase ||
+                address - chunkBase > chunk->second.size ||
+                FrameRecordSize > chunk->second.size - (address - chunkBase)) {
+                LOGI("CPU guest frame walk: stop at depth {} (record not fully readable in mapping fp=0x{:X}, base=0x{:X}, size=0x{:X}, permission={})",
+                     depth, framePointer, chunkBase, chunk->second.size, chunk->second.permission);
+                break;
+            }
+
+            std::array<u64, 2> record{};
+            auto hostRecord{state.process->memory.GetHostSpan({reinterpret_cast<u8 *>(framePointer), FrameRecordSize})};
+            std::memcpy(record.data(), hostRecord.data(), FrameRecordSize);
+            const u64 nextFrame{record[0]};
+            const u64 returnAddress{record[1]};
+            LOGI("CPU guest frame walk: frame #{} fp=0x{:X}, savedFp=0x{:X}, savedLr=0x{:X}",
+                 depth, framePointer, nextFrame, returnAddress);
+
+            if (!nextFrame)
+                break;
+            if ((nextFrame & 0xF) || nextFrame <= framePointer) {
+                LOGI("CPU guest frame walk: stop at depth {} (non-increasing or unaligned savedFp=0x{:X})", depth, nextFrame);
+                break;
+            }
+            framePointer = nextFrame;
+        }
+    }
+
     void NCE::SvcHandler(u16 svcId, ThreadContext *ctx) {
         TRACE_EVENT_END("guest");
 
@@ -33,6 +81,8 @@ namespace skyline::nce {
                 LOGI("CPU sync frame trace #{}: SVC 0x{:X} {} tid={} guestPc=0x{:X} guestLr=0x{:X} guestFp=0x{:X} guestSp=0x{:X} x0=0x{:X} x1=0x{:X} x2=0x{:X} x3=0x{:X} x4=0x{:X} x5=0x{:X}",
                     traceId + 1, svcId, svc ? svc.name : "Unknown", state.thread->id, ctx->svcPc, ctx->svcLr, ctx->svcFp, ctx->svcSp,
                     ctx->gpr.x0, ctx->gpr.x1, ctx->gpr.x2, ctx->gpr.x3, ctx->gpr.x4, ctx->gpr.x5);
+            if (traceId < 64 && ctx->svcFp)
+                TraceGuestFrameChain(state, ctx->svcFp);
         }
         try {
             if (svc) [[likely]] {
