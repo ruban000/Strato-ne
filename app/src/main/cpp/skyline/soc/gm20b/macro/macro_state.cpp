@@ -117,7 +117,7 @@ namespace skyline::soc::gm20b {
                 {0x1F, 0xDA07F4E5, "DrawInstancedIndexedIndirectCbuf"}
             }};
             for (const auto &candidate : candidates) {
-                if (candidate.words <= availableWords) {
+                if (candidate.words <= dumpWords) {
                     const u32 actualHash{XXH32(macroCode.data() + offset, candidate.words * sizeof(u32), 0)};
                     LOGI("GPU trace: MacroState HLE hash (position: {}, candidate: {}, words: {}, actual: 0x{:08X}, expected: 0x{:08X}, match: {})",
                          position, candidate.name, candidate.words, actualHash, candidate.expectedHash,
