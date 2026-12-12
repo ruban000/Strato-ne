@@ -8,6 +8,8 @@
 #include "gpfifo.h"
 
 namespace skyline::soc::gm20b::engine {
+    static std::atomic<u32> syncpointTraceCount{};
+
     GPFIFO::GPFIFO(host1x::SyncpointSet &syncpoints, ChannelContext &channelCtx) : syncpoints(syncpoints), channelCtx(channelCtx) {}
 
     void GPFIFO::CallMethod(u32 method, u32 argument) {
@@ -18,20 +20,41 @@ namespace skyline::soc::gm20b::engine {
         switch (method) {
             ENGINE_STRUCT_CASE(syncpoint, action, {
                 if (action.operation == Registers::Syncpoint::Operation::Incr) {
+                    const u32 traceIndex{syncpointTraceCount.fetch_add(1, std::memory_order_relaxed)};
+                    const u32 guestBefore{syncpoints.at(action.index).guest.Load()};
                     LOGD("Increment syncpoint: {}", +action.index);
+                    if (traceIndex < 128)
+                        LOGI("GPU trace: syncpoint increment queued #{} id={} guestBefore={} hostBefore={}",
+                             traceIndex + 1, +action.index, guestBefore, syncpoints.at(action.index).host.Load());
                     channelCtx.executor.AddDeferredAction([=, syncpoints = &this->syncpoints, index = action.index]() {
-                        syncpoints->at(index).host.Increment();
+                        const u32 hostBefore{syncpoints->at(index).host.Load()};
+                        const u32 hostAfter{syncpoints->at(index).host.Increment()};
+                        if (traceIndex < 128)
+                            LOGI("GPU trace: syncpoint host increment complete #{} id={} hostBefore={} hostAfter={} guest={}",
+                                 traceIndex + 1, +index, hostBefore, hostAfter, syncpoints->at(index).guest.Load());
                     });
-                    syncpoints.at(action.index).guest.Increment();
+                    const u32 guestAfter{syncpoints.at(action.index).guest.Increment()};
+                    if (traceIndex < 128)
+                        LOGI("GPU trace: syncpoint guest incremented #{} id={} guestAfter={}",
+                             traceIndex + 1, +action.index, guestAfter);
                 } else if (action.operation == Registers::Syncpoint::Operation::Wait) {
-                    LOGD("Wait syncpoint: {}, thresh: {}", +action.index, registers.syncpoint->payload);
+                    const u32 traceIndex{syncpointTraceCount.fetch_add(1, std::memory_order_relaxed)};
+                    const u32 target{registers.syncpoint->payload};
+                    if (traceIndex < 128)
+                        LOGI("GPU trace: syncpoint wait begin #{} id={} target={} guest={} host={}",
+                             traceIndex + 1, +action.index, target,
+                             syncpoints.at(action.index).guest.Load(), syncpoints.at(action.index).host.Load());
 
                     // Wait forever for another channel to increment
 
                     channelCtx.executor.Submit();
                     channelCtx.Unlock();
-                    syncpoints.at(action.index).host.Wait(registers.syncpoint->payload, std::chrono::steady_clock::duration::max());
+                    const bool waitCompleted{syncpoints.at(action.index).host.Wait(target, std::chrono::steady_clock::duration::max())};
                     channelCtx.Lock();
+                    if (traceIndex < 128)
+                        LOGI("GPU trace: syncpoint wait end #{} id={} target={} completed={} guest={} host={}",
+                             traceIndex + 1, +action.index, target, waitCompleted,
+                             syncpoints.at(action.index).guest.Load(), syncpoints.at(action.index).host.Load());
                 }
             })
 
