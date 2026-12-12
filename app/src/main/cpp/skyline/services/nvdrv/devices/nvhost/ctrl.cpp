@@ -7,6 +7,7 @@
 #include "ctrl.h"
 
 namespace skyline::service::nvdrv::device::nvhost {
+    static std::atomic<u32> syncpointWaitTraceCount{};
     Ctrl::SyncpointEvent::SyncpointEvent(const DeviceState &state) : event(std::make_shared<type::KEvent>(state, false)) {}
 
     void Ctrl::SyncpointEvent::Signal() {
@@ -68,8 +69,9 @@ namespace skyline::service::nvdrv::device::nvhost {
     }
 
     PosixResult Ctrl::SyncpointWaitEventImpl(In<Fence> fence, In<i32> timeout, InOut<SyncpointEventValue> value, bool allocate) {
-        LOGD("fence: ( id: {}, threshold: {} ), timeout: {}, value: {}, allocate: {}",
-                            fence.id, fence.threshold, timeout, value.val, allocate);
+        if (syncpointWaitTraceCount.fetch_add(1, std::memory_order_relaxed) < 256)
+            LOGI("GPU trace: syncpoint wait #{} fence=({}, {}) timeout={} value={} allocate={}",
+                 syncpointWaitTraceCount.load(std::memory_order_relaxed), fence.id, fence.threshold, timeout, value.val, allocate);
 
         if (fence.id >= soc::host1x::SyncpointCount)
             return PosixResult::InvalidArgument;
