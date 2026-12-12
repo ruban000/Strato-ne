@@ -101,7 +101,16 @@ namespace skyline::service::nvdrv::device::nvhost {
             if (flags.incrementWithValue)
                 return PosixResult::InvalidArgument;
 
-            if (!core.syncpointManager.IsFenceSignalled(fence)) {
+            const bool inputFenceSignalled{core.syncpointManager.IsFenceSignalled(fence)};
+            if (gpuSubmitTraceCount.load(std::memory_order_relaxed) <= 256) {
+                const auto &syncpoint{state.soc->host1x.syncpoints.at(fence.id)};
+                LOGI("GPU trace: input fence status id={} target={} signalled={} guest={} host={} min={}",
+                     fence.id, fence.threshold, inputFenceSignalled,
+                     syncpoint.guest.Load(), syncpoint.host.Load(),
+                     core.syncpointManager.ReadSyncpointMinValue(fence.id));
+            }
+
+            if (!inputFenceSignalled) {
                 // Wraparound
                 if (pushBufferMemoryOffset + SyncpointWaitCmdLen >= pushBufferMemory.size())
                     pushBufferMemoryOffset = 0;
