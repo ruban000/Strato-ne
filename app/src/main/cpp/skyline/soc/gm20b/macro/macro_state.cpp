@@ -90,15 +90,15 @@ namespace skyline::soc::gm20b {
             LOGI("GPU trace: MacroState execute #{} (position: {}, code offset: 0x{:X}, arguments: {})",
                  ++gpuTraceMacroExecuteCount, position, offset, args.size());
 
-            // Dump only a bounded instruction window, stopping after the macro exit and its delay slot.
+            // Dump a bounded macro window. Do not stop at the first linear exit bit:
+            // a branch can skip that instruction and reach a later exit.
             const size_t availableWords{offset < macroCode.size() ? macroCode.size() - offset : 0};
-            size_t dumpWords{std::min<size_t>(availableWords, 64)};
-            for (size_t i{}; i < dumpWords; ++i) {
-                if (macroCode[offset + i] & (1u << 7)) {
-                    dumpWords = std::min(dumpWords, i + 2);
-                    break;
-                }
+            size_t macroWindowWords{std::min<size_t>(availableWords, 64)};
+            for (size_t macroOffset : macroPositions) {
+                if (macroOffset > offset)
+                    macroWindowWords = std::min(macroWindowWords, macroOffset - offset);
             }
+            const size_t dumpWords{macroWindowWords};
 
             std::string macroWords;
             for (size_t i{}; i < dumpWords; ++i)
