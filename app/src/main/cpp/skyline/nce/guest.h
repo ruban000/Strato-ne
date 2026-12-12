@@ -88,6 +88,7 @@ namespace skyline {
             u32 nzcv;
             const DeviceState *state;
             u64 magic{constant::SkyTlsMagic};
+            u64 svcPc{}; //!< Guest address of the currently executing SVC instruction
         };
 
         namespace guest {
