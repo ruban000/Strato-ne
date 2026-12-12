@@ -90,9 +90,6 @@ namespace skyline::service::nvdrv::device::nvhost {
                  gpuSubmitTraceCount.load(std::memory_order_relaxed), userAddress, numEntries,
                  +flags.fenceWait, +flags.fenceIncrement, +flags.hwFormat, +flags.suppressWfi,
                  +flags.incrementWithValue, fence.id, fence.threshold);
-                            userAddress, numEntries,
-                            +flags.fenceWait, +flags.fenceIncrement, +flags.hwFormat, +flags.suppressWfi, +flags.incrementWithValue,
-                            fence.id, fence.threshold);
 
         if (numEntries > gpEntries.size())
             throw exception("GpEntry size mismatch!");
