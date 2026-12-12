@@ -2,6 +2,7 @@
 // Copyright © 2020 Skyline Team and Contributors (https://github.com/skyline-emu/)
 
 #include <os.h>
+#include <atomic>
 #include <nce.h>
 #include <kernel/types/KProcess.h>
 #include <common/trace.h>
@@ -673,6 +674,9 @@ namespace skyline::kernel::svc {
     }
 
     void WaitSynchronization(const DeviceState &state, SvcContext &ctx) {
+        static std::atomic<u32> waitTraceCount{};
+        const u32 waitTraceIndex{waitTraceCount.fetch_add(1, std::memory_order_relaxed)};
+        const bool traceWait{waitTraceIndex < 128};
         constexpr u8 MaxSyncHandles{0x40}; // The total amount of handles that can be passed to WaitSynchronization
 
         u32 numHandles{ctx.w2};
@@ -704,6 +708,8 @@ namespace skyline::kernel::svc {
         }
 
         i64 timeout{static_cast<i64>(ctx.x3)};
+        if (traceWait)
+            LOGI("GPU trace: SVC WaitSynchronization begin #{} tid={} handles={} firstHandle=0x{:X} timeoutNs={}", waitTraceIndex + 1, state.thread->id, numHandles, numHandles ? waitHandles[0] : 0, timeout);
         if (waitHandles.size() == 1) {
             LOGD("Waiting on 0x{:X} for {}ns", waitHandles[0], timeout);
         } else if (AsyncLogger::CheckLogLevel(AsyncLogger::LogLevel::Debug)) {
@@ -776,13 +782,19 @@ namespace skyline::kernel::svc {
             LOGD("Signalled 0x{:X}", waitHandles[wakeIndex]);
             ctx.w0 = Result{};
             ctx.w1 = wakeIndex;
+            if (traceWait)
+                LOGI("GPU trace: SVC WaitSynchronization end #{} tid={} result=signalled handle=0x{:X} index={}", waitTraceIndex + 1, state.thread->id, waitHandles[wakeIndex], wakeIndex);
         } else if (state.thread->cancelSync) {
             state.thread->cancelSync = false;
             LOGD("Wait has been cancelled");
             ctx.w0 = result::Cancelled;
+            if (traceWait)
+                LOGI("GPU trace: SVC WaitSynchronization end #{} tid={} result=cancelled", waitTraceIndex + 1, state.thread->id);
         } else {
             LOGD("Wait has timed out");
             ctx.w0 = result::TimedOut;
+            if (traceWait)
+                LOGI("GPU trace: SVC WaitSynchronization end #{} tid={} result=timeout", waitTraceIndex + 1, state.thread->id);
             lock.unlock();
             state.scheduler->InsertThread(state.thread);
             state.scheduler->WaitSchedule();
@@ -845,6 +857,9 @@ namespace skyline::kernel::svc {
     }
 
     void WaitProcessWideKeyAtomic(const DeviceState &state, SvcContext &ctx) {
+        static std::atomic<u32> waitTraceCount{};
+        const u32 waitTraceIndex{waitTraceCount.fetch_add(1, std::memory_order_relaxed)};
+        const bool traceWait{waitTraceIndex < 128};
         auto mutex{reinterpret_cast<u32 *>(ctx.x0)};
         if (!util::IsWordAligned(mutex)) {
             LOGW("'mutex' not word aligned: {}", fmt::ptr(mutex));
@@ -857,8 +872,12 @@ namespace skyline::kernel::svc {
 
         i64 timeout{static_cast<i64>(ctx.x3)};
         LOGD("Waiting on {} with {} for {}ns", fmt::ptr(conditional), fmt::ptr(mutex), timeout);
+        if (traceWait)
+            LOGI("GPU trace: SVC WaitProcessWideKeyAtomic begin #{} tid={} condition={} mutex={} requester={} timeoutNs={}", waitTraceIndex + 1, state.thread->id, fmt::ptr(conditional), fmt::ptr(mutex), requesterHandle, timeout);
 
         auto result{state.process->ConditionVariableWait(conditional, mutex, requesterHandle, timeout)};
+        if (traceWait)
+            LOGI("GPU trace: SVC WaitProcessWideKeyAtomic end #{} tid={} result={}", waitTraceIndex + 1, state.thread->id, result);
         if (result == Result{})
             LOGD("Waited for {} and reacquired {}", fmt::ptr(conditional), fmt::ptr(mutex));
         else if (result == result::TimedOut)
