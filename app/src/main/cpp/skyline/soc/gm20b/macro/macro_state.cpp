@@ -94,7 +94,7 @@ namespace skyline::soc::gm20b {
             const size_t availableWords{offset < macroCode.size() ? macroCode.size() - offset : 0};
             size_t dumpWords{std::min<size_t>(availableWords, 64)};
             for (size_t i{}; i < dumpWords; ++i) {
-                if (macroCode[offset + i] & (1u << 14)) {
+                if (macroCode[offset + i] & (1u << 7)) {
                     dumpWords = std::min(dumpWords, i + 2);
                     break;
                 }
