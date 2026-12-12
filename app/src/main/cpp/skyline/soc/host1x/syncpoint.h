@@ -31,7 +31,7 @@ namespace skyline::soc::host1x {
         /**
          * @return The value of the syncpoint, retrieved in an atomically safe manner
          */
-        constexpr u32 Load() {
+        constexpr u32 Load() const {
             return value.load(std::memory_order_acquire);
         }
 
