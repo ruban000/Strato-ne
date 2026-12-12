@@ -6,6 +6,7 @@
 #include "host1x_channel.h"
 
 namespace skyline::service::nvdrv::device::nvhost {
+    static std::atomic<u32> host1xSubmitTraceCount{};
     Host1xChannel::Host1xChannel(const DeviceState &state,
                                  Driver &driver,
                                  Core &core,
@@ -24,8 +25,10 @@ namespace skyline::service::nvdrv::device::nvhost {
     PosixResult Host1xChannel::Submit(span<SubmitCmdBuf> cmdBufs,
                                       span<SubmitReloc> relocs, span<u32> relocShifts,
                                       span<SubmitSyncpointIncr> syncpointIncrs, span<u32> fenceThresholds) {
-        LOGD("numCmdBufs: {}, numRelocs: {}, numSyncpointIncrs: {}, numFenceThresholds: {}",
-                            cmdBufs.size(), relocs.size(), syncpointIncrs.size(), fenceThresholds.size());
+        if (host1xSubmitTraceCount.fetch_add(1, std::memory_order_relaxed) < 128)
+            LOGI("GPU trace: Host1x Submit #{} channel={} commandBuffers={} relocs={} syncpointIncrements={} fenceThresholds={}",
+                 host1xSubmitTraceCount.load(std::memory_order_relaxed), static_cast<u32>(channelType),
+                 cmdBufs.size(), relocs.size(), syncpointIncrs.size(), fenceThresholds.size());
 
         if (fenceThresholds.size() > syncpointIncrs.size())
             return PosixResult::InvalidArgument;
@@ -51,6 +54,9 @@ namespace skyline::service::nvdrv::device::nvhost {
             const auto &incr{syncpointIncrs[i]};
 
             u32 max{core.syncpointManager.IncrementSyncpointMaxExt(incr.syncpointId, incr.numIncrs)};
+            if (host1xSubmitTraceCount.load(std::memory_order_relaxed) <= 128)
+                LOGI("GPU trace: Host1x syncpoint increment id={} count={} resultingMax={}",
+                     incr.syncpointId, incr.numIncrs, max);
 
             // Keep the existing workaround until Host1x device completion is implemented.
             for (size_t j{}; j < incr.numIncrs; j++)
