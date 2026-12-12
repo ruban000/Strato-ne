@@ -76,7 +76,7 @@ namespace skyline::nce {
          * @param patch A pointer to the .patch section which should be exactly patchSize in size and located before the .text section
          * @param textOffset The offset of the .text section, this must be page-aligned
          */
-        static void PatchCode(std::vector<u8> &text, u32 *patch, size_t patchSize, const std::vector<size_t> &offsets, size_t textOffset = 0);
+        static void PatchCode(std::vector<u8> &text, u32 *patch, size_t patchSize, const std::vector<size_t> &offsets, size_t textOffset, u64 guestTextBase);
 
         static size_t GetHookSectionSize(span<hle::HookedSymbolEntry> entries);
 
