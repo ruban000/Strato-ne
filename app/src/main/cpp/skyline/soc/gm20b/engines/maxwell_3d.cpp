@@ -140,6 +140,11 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
     }
 
     __attribute__((always_inline)) void Maxwell3D::HandleMethod(u32 method, u32 argument) {
+        static u32 gpuTraceHandleEntryCount{};
+        if (gpuTraceHandleEntryCount < 256) {
+            LOGI("GPU trace: Maxwell3D HandleMethod entry #{} (method: 0x{:03X}, argument: 0x{:08X})",
+                 ++gpuTraceHandleEntryCount, method, argument);
+        }
         if (method == ENGINE_STRUCT_OFFSET(mme, shadowRamControl)) [[unlikely]] {
             shadowRegisters.raw[method] = registers.raw[method] = argument;
             return;
@@ -573,7 +578,16 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
     }
 
     void Maxwell3D::CallMethodFromMacro(u32 method, u32 argument) {
+        static u32 gpuTraceMacroMethodEntryCount{};
+        const bool traceMacroMethod{gpuTraceMacroMethodEntryCount < 256};
+        if (traceMacroMethod) {
+            LOGI("GPU trace: Maxwell3D CallMethodFromMacro entry #{} (this: {}, method: 0x{:03X}, argument: 0x{:08X})",
+                 ++gpuTraceMacroMethodEntryCount, static_cast<const void *>(this), method, argument);
+        }
         HandleMethod(method, argument);
+        if (traceMacroMethod) {
+            LOGI("GPU trace: Maxwell3D CallMethodFromMacro returned (method: 0x{:03X})", method);
+        }
     }
 
     u32 Maxwell3D::ReadMethodFromMacro(u32 method) {
