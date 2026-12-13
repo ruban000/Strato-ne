@@ -232,6 +232,8 @@ namespace skyline::gpu::interconnect::maxwell3d {
 
         // Storage-image descriptors depend on current constant-buffer handles and
         // must be refreshed each draw to preserve image hazard tracking.
+        bool HasTexelBuffers() const { return descriptorInfo.totalTexelBufferDescCount != 0; }
+
         bool NeedsFullDescriptorSync() const {
             for (const auto &stage : descriptorInfo.stages)
                 if (stage.storageImageDescTotalCount)
