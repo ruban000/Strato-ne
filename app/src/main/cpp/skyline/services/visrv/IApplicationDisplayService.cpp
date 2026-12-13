@@ -50,6 +50,7 @@ namespace skyline::service::visrv {
             u64 height{1080};
         } displayInfo;
 
+        LOGI("VI trace: ListDisplays requested; reporting {} display at {}x{}", 1, displayInfo.width, displayInfo.height);
         request.outputBuf.at(0).as<DisplayInfo>() = displayInfo;
         response.Push<u64>(1);
         return {};
@@ -57,6 +58,7 @@ namespace skyline::service::visrv {
 
     Result IApplicationDisplayService::OpenDisplay(type::KSession &session, ipc::IpcRequest &request, ipc::IpcResponse &response) {
         auto displayName(request.PopString());
+        LOGI("VI trace: OpenDisplay requested: {}", displayName);
         LOGD("Opening display: {}", displayName);
         response.Push(hosbinder->OpenDisplay(displayName));
         return {};
@@ -64,6 +66,7 @@ namespace skyline::service::visrv {
 
     Result IApplicationDisplayService::CloseDisplay(type::KSession &session, ipc::IpcRequest &request, ipc::IpcResponse &response) {
         auto displayId{request.Pop<hosbinder::DisplayId>()};
+        LOGI("VI trace: CloseDisplay requested: {}", hosbinder::ToString(displayId));
         LOGD("Closing display: {}", hosbinder::ToString(displayId));
         hosbinder->CloseDisplay(displayId);
         return {};
@@ -72,6 +75,7 @@ namespace skyline::service::visrv {
     Result IApplicationDisplayService::OpenLayer(type::KSession &session, ipc::IpcRequest &request, ipc::IpcResponse &response) {
         auto displayName{request.PopString(0x40)};
         auto layerId{request.Pop<u64>()};
+        LOGI("VI trace: OpenLayer requested: layer={} display={}", layerId, displayName);
         LOGD("Opening layer #{} on display: {}", layerId, displayName);
 
         auto displayId{hosbinder->OpenDisplay(displayName)};
@@ -83,6 +87,7 @@ namespace skyline::service::visrv {
 
     Result IApplicationDisplayService::CloseLayer(type::KSession &session, ipc::IpcRequest &request, ipc::IpcResponse &response) {
         u64 layerId{request.Pop<u64>()};
+        LOGI("VI trace: CloseLayer requested: layer={}", layerId);
         LOGD("Closing layer #{}", layerId);
         hosbinder->CloseLayer(layerId);
         return {};
