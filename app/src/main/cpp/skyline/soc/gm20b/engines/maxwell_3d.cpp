@@ -214,8 +214,6 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
                         registers.raw[method] = origRegisterValue;
                         LOGI("GPU trace: Maxwell3D constant buffer flush (selector: 0x{:08X}, offset: 0x{:X}, words: {})",
                              registers.raw[0x8E0], batchLoadConstantBuffer.startOffset, batchLoadConstantBuffer.buffer.size());
-                        LOGI("GPU trace: Maxwell3D constant buffer flush (selector: 0x{:08X}, offset: 0x{:X}, words: {})",
-                             registers.raw[0x8E0], batchLoadConstantBuffer.startOffset, batchLoadConstantBuffer.buffer.size());
                         interconnect.DisableQuickConstantBufferBind();
                         interconnect.LoadConstantBuffer(batchLoadConstantBuffer.buffer, batchLoadConstantBuffer.startOffset);
                         batchEnableState.constantBufferActive = false;
