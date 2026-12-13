@@ -51,7 +51,7 @@ namespace skyline::service::nvdrv {
 
             // Copy in buf to out buf for inout ioctls to avoid needing to pass around two buffers everywhere
             if (outBuf.data() != inBuf.data())
-                outBuf.copy_from(inBuf, ioctl.size);
+                outBuf.copy_from(inBuf, inBuf.size());
         }
 
         return ioctl.out ? outBuf : inBuf;
