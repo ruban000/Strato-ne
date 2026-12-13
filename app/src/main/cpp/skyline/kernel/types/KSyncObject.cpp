@@ -7,6 +7,8 @@
 namespace skyline::kernel::type {
     void KSyncObject::Signal() {
         std::scoped_lock lock{syncObjectMutex};
+        if (tracedWaitObject.load(std::memory_order_relaxed) == this)
+            LOGI("GPU trace: target sync object SIGNAL object={} waiters={} wasSignalled={}", fmt::ptr(this), syncObjectWaiters.size(), signalled);
         signalled = true;
         for (auto &waiter : syncObjectWaiters) {
             if (waiter->isCancellable) {
@@ -19,6 +21,8 @@ namespace skyline::kernel::type {
 
     bool KSyncObject::ResetSignal() {
         std::scoped_lock lock{syncObjectMutex};
+        if (tracedWaitObject.load(std::memory_order_relaxed) == this)
+            LOGI("GPU trace: target sync object RESET object={} wasSignalled={}", fmt::ptr(this), signalled);
         if (signalled) [[likely]] {
             signalled = false;
             return true;
