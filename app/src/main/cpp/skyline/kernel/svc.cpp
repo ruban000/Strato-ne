@@ -892,9 +892,13 @@ namespace skyline::kernel::svc {
     }
 
     void SignalProcessWideKey(const DeviceState &state, SvcContext &ctx) {
+        static std::atomic<u32> traceCount{};
+        const u32 traceId{traceCount.fetch_add(1, std::memory_order_relaxed)};
         auto conditional{reinterpret_cast<u32 *>(ctx.x0)};
         i32 count{static_cast<i32>(ctx.w1)};
 
+        if (traceId < 256)
+            LOGI("CPU sync trace: SignalProcessWideKey tid={} key={} count={}", state.thread->id, fmt::ptr(conditional), count);
         LOGD("Signalling {} for {} waiters", fmt::ptr(conditional), count);
         state.process->ConditionVariableSignal(conditional, count);
         ctx.w0 = Result{};
@@ -1338,6 +1342,9 @@ namespace skyline::kernel::svc {
     }
 
     void SignalToAddress(const DeviceState &state, SvcContext &ctx) {
+        static std::atomic<u32> traceCount{};
+        const u32 traceId{traceCount.fetch_add(1, std::memory_order_relaxed)};
+        const bool trace{traceId < 256};
         auto address{reinterpret_cast<u32 *>(ctx.x0)};
         if (!util::IsWordAligned(address)) [[unlikely]] {
             LOGW("'address' not word aligned: {}", fmt::ptr(address));
@@ -1349,6 +1356,9 @@ namespace skyline::kernel::svc {
         auto signalType{static_cast<SignalType>(static_cast<u32>(ctx.w1))};
         u32 value{ctx.w2};
         i32 count{static_cast<i32>(ctx.w3)};
+
+        if (trace)
+            LOGI("CPU sync trace: SignalToAddress begin #{} tid={} address={} type={} value=0x{:X} count={}", traceId + 1, state.thread->id, fmt::ptr(address), signalType, value, count);
 
         Result result;
         switch (signalType) {
@@ -1379,6 +1389,8 @@ namespace skyline::kernel::svc {
         else if (result == result::InvalidState)
             LOGD("The value at {} did not satisfy the mutation condition", fmt::ptr(address));
 
+        if (trace)
+            LOGI("CPU sync trace: SignalToAddress end #{} tid={} address={} result={}", traceId + 1, state.thread->id, fmt::ptr(address), result);
         ctx.w0 = result;
     }
 
