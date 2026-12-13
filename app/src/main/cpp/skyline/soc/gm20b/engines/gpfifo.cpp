@@ -23,24 +23,24 @@ namespace skyline::soc::gm20b::engine {
                     const u32 traceIndex{syncpointTraceCount.fetch_add(1, std::memory_order_relaxed)};
                     const u32 guestBefore{syncpoints.at(action.index).guest.Load()};
                     LOGD("Increment syncpoint: {}", +action.index);
-                    if (traceIndex < 128)
+                    if (traceIndex < 100000)
                         LOGI("GPU trace: syncpoint increment queued #{} id={} guestBefore={} hostBefore={}",
                              traceIndex + 1, +action.index, guestBefore, syncpoints.at(action.index).host.Load());
                     channelCtx.executor.AddDeferredAction([=, syncpoints = &this->syncpoints, index = action.index]() {
                         const u32 hostBefore{syncpoints->at(index).host.Load()};
                         const u32 hostAfter{syncpoints->at(index).host.Increment()};
-                        if (traceIndex < 128)
+                        if (traceIndex < 100000)
                             LOGI("GPU trace: syncpoint host increment complete #{} id={} hostBefore={} hostAfter={} guest={}",
                                  traceIndex + 1, +index, hostBefore, hostAfter, syncpoints->at(index).guest.Load());
                     });
                     const u32 guestAfter{syncpoints.at(action.index).guest.Increment()};
-                    if (traceIndex < 128)
+                    if (traceIndex < 100000)
                         LOGI("GPU trace: syncpoint guest incremented #{} id={} guestAfter={}",
                              traceIndex + 1, +action.index, guestAfter);
                 } else if (action.operation == Registers::Syncpoint::Operation::Wait) {
                     const u32 traceIndex{syncpointTraceCount.fetch_add(1, std::memory_order_relaxed)};
                     const u32 target{registers.syncpoint->payload};
-                    if (traceIndex < 128)
+                    if (traceIndex < 100000)
                         LOGI("GPU trace: syncpoint wait begin #{} id={} target={} guest={} host={}",
                              traceIndex + 1, +action.index, target,
                              syncpoints.at(action.index).guest.Load(), syncpoints.at(action.index).host.Load());
@@ -51,7 +51,7 @@ namespace skyline::soc::gm20b::engine {
                     channelCtx.Unlock();
                     const bool waitCompleted{syncpoints.at(action.index).host.Wait(target, std::chrono::steady_clock::duration::max())};
                     channelCtx.Lock();
-                    if (traceIndex < 128)
+                    if (traceIndex < 100000)
                         LOGI("GPU trace: syncpoint wait end #{} id={} target={} completed={} guest={} host={}",
                              traceIndex + 1, +action.index, target, waitCompleted,
                              syncpoints.at(action.index).guest.Load(), syncpoints.at(action.index).host.Load());

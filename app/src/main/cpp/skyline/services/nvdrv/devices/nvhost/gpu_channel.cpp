@@ -86,7 +86,7 @@ namespace skyline::service::nvdrv::device::nvhost {
                                          InOut<SubmitGpfifoFlags> flags,
                                          InOut<Fence> fence,
                                          span<soc::gm20b::GpEntry> gpEntries) {
-        if (gpuSubmitTraceCount.fetch_add(1, std::memory_order_relaxed) < 256)
+        if (gpuSubmitTraceCount.fetch_add(1, std::memory_order_relaxed) < 100000)
             LOGI("GPU trace: SubmitGpfifo #{} address=0x{:X} entries={} fenceWait={} fenceIncrement={} hwFormat={} suppressWfi={} incrementWithValue={} inputFence=({}, {})",
                  gpuSubmitTraceCount.load(std::memory_order_relaxed), userAddress, numEntries,
                  +flags.fenceWait, +flags.fenceIncrement, +flags.hwFormat, +flags.suppressWfi,

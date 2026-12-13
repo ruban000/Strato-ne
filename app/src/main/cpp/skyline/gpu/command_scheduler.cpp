@@ -95,7 +95,7 @@ namespace skyline::gpu {
             try {
                 std::scoped_lock lock{gpu.queueMutex};
                 static u32 gpuTraceQueueSubmitCount{};
-                const bool traceThisSubmit{gpuTraceQueueSubmitCount < 32};
+                const bool traceThisSubmit{gpuTraceQueueSubmitCount < 10000};
                 if (traceThisSubmit)
                     LOGI("GPU trace: vkQueueSubmit begin #{} (wait semaphores: {}, signal semaphores: {})",
                          ++gpuTraceQueueSubmitCount, fullWaitSemaphores.size(), fullSignalSemaphores.size());

@@ -117,7 +117,7 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
     __attribute__((always_inline)) void Maxwell3D::FlushDeferredDraw() {
         if (batchEnableState.drawActive) {
             static u32 gpuTraceDeferredDrawCount{};
-            if (gpuTraceDeferredDrawCount < 512) {
+            if (gpuTraceDeferredDrawCount < 100000) {
                 LOGI("GPU trace: Maxwell3D deferred draw #{} (indexed: {}, topology: {}, count: {}, first: {}, instances: {}, vertex offset: {}, first instance: {})",
                      ++gpuTraceDeferredDrawCount, deferredDraw.indexed, static_cast<u32>(deferredDraw.drawTopology),
                      deferredDraw.drawCount, deferredDraw.drawFirst, deferredDraw.instanceCount,
@@ -126,7 +126,7 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
             batchEnableState.drawActive = false;
             const bool renderEnabled{CheckRenderEnable()};
             static u32 gpuTraceRenderEnableCount{};
-            if (gpuTraceRenderEnableCount < 512) {
+            if (gpuTraceRenderEnableCount < 100000) {
                 LOGI("GPU trace: Maxwell3D render decision #{} (enabled: {}, override: {}, mode: {}, count: {}, instances: {})",
                      ++gpuTraceRenderEnableCount, renderEnabled,
                      static_cast<u32>(registers.renderEnableOverride->mode),
@@ -144,7 +144,7 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
 
     __attribute__((always_inline)) void Maxwell3D::HandleMethod(u32 method, u32 argument) {
         static u32 gpuTraceHandleEntryCount{};
-        if (gpuTraceHandleEntryCount < 256) {
+        if (gpuTraceHandleEntryCount < 100000) {
             LOGI("GPU trace: Maxwell3D HandleMethod entry #{} (method: 0x{:03X}, argument: 0x{:08X})",
                  ++gpuTraceHandleEntryCount, method, argument);
         }
@@ -162,7 +162,7 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
         bool redundant{registers.raw[method] == argument};
         u32 origRegisterValue{registers.raw[method]};
         static u32 gpuTraceMaxwellMethodCount{};
-        if (gpuTraceMaxwellMethodCount < 2048) {
+        if (gpuTraceMaxwellMethodCount < 100000) {
             LOGI("GPU trace: Maxwell3D method #{} (method: 0x{:03X}, argument: 0x{:08X}, previous: 0x{:08X}, redundant: {}, draw active: {}, constant buffer active: {})",
                  ++gpuTraceMaxwellMethodCount, method, argument, origRegisterValue, redundant,
                  static_cast<bool>(batchEnableState.drawActive), static_cast<bool>(batchEnableState.constantBufferActive));
@@ -187,7 +187,7 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
             default: break;
         }
         static u32 gpuTraceDrawTriggerCount{};
-        if (gpuTraceDrawMethodName && gpuTraceDrawTriggerCount < 512) {
+        if (gpuTraceDrawMethodName && gpuTraceDrawTriggerCount < 100000) {
             LOGI("GPU trace: Maxwell3D draw trigger #{} ({} method: 0x{:03X}, argument: 0x{:08X}, previous: 0x{:08X}, redundant: {}, draw active before: {})",
                  ++gpuTraceDrawTriggerCount, gpuTraceDrawMethodName, method, argument, origRegisterValue,
                  redundant, static_cast<bool>(batchEnableState.drawActive));
@@ -547,7 +547,7 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
 
     void Maxwell3D::FlushEngineState() {
         static u32 gpuTraceFlushEngineStateCount{};
-        if (gpuTraceFlushEngineStateCount < 512) {
+        if (gpuTraceFlushEngineStateCount < 100000) {
             LOGI("GPU trace: Maxwell3D FlushEngineState #{} (draw active: {}, constant buffer active: {})",
                  ++gpuTraceFlushEngineStateCount, static_cast<bool>(batchEnableState.drawActive),
                  static_cast<bool>(batchEnableState.constantBufferActive));
@@ -586,7 +586,7 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
 
     void Maxwell3D::CallMethodFromMacro(u32 method, u32 argument) {
         static u32 gpuTraceMacroMethodEntryCount{};
-        const bool traceMacroMethod{gpuTraceMacroMethodEntryCount < 256};
+        const bool traceMacroMethod{gpuTraceMacroMethodEntryCount < 100000};
         if (traceMacroMethod) {
             LOGI("GPU trace: Maxwell3D CallMethodFromMacro entry #{} (this: {}, method: 0x{:03X}, argument: 0x{:08X})",
                  ++gpuTraceMacroMethodEntryCount, static_cast<const void *>(this), method, argument);
@@ -603,7 +603,7 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
 
     void Maxwell3D::DrawInstanced(u32 drawTopology, u32 vertexArrayCount, u32 instanceCount, u32 vertexArrayStart, u32 globalBaseInstanceIndex) {
         static u32 gpuTraceMacroDrawCount{};
-        const bool traceMacroDraw{gpuTraceMacroDrawCount < 256};
+        const bool traceMacroDraw{gpuTraceMacroDrawCount < 100000};
         if (traceMacroDraw) {
             LOGI("GPU trace: Maxwell3D macro DrawInstanced #{} (topology: {}, vertices: {}, instances: {}, first vertex: {}, first instance: {})",
                  ++gpuTraceMacroDrawCount, drawTopology, vertexArrayCount, instanceCount, vertexArrayStart, globalBaseInstanceIndex);
@@ -624,7 +624,7 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
 
     void Maxwell3D::DrawIndexedInstanced(u32 drawTopology, u32 indexBufferCount, u32 instanceCount, u32 globalBaseVertexIndex, u32 indexBufferFirst, u32 globalBaseInstanceIndex) {
         static u32 gpuTraceMacroIndexedDrawCount{};
-        const bool traceMacroIndexedDraw{gpuTraceMacroIndexedDrawCount < 256};
+        const bool traceMacroIndexedDraw{gpuTraceMacroIndexedDrawCount < 100000};
         if (traceMacroIndexedDraw) {
             LOGI("GPU trace: Maxwell3D macro DrawIndexedInstanced #{} (topology: {}, indices: {}, instances: {}, base vertex: {}, first index: {}, first instance: {})",
                  ++gpuTraceMacroIndexedDrawCount, drawTopology, indexBufferCount, instanceCount, globalBaseVertexIndex, indexBufferFirst, globalBaseInstanceIndex);
@@ -641,7 +641,7 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
 
     void Maxwell3D::DrawIndexedIndirect(u32 drawTopology, span<u8> indirectBuffer, u32 count, u32 stride) {
         static u32 gpuTraceMacroIndirectDrawCount{};
-        const bool traceMacroIndirectDraw{gpuTraceMacroIndirectDrawCount < 256};
+        const bool traceMacroIndirectDraw{gpuTraceMacroIndirectDrawCount < 100000};
         if (traceMacroIndirectDraw) {
             LOGI("GPU trace: Maxwell3D macro DrawIndexedIndirect #{} (topology: {}, count: {}, stride: {}, buffer bytes: {})",
                  ++gpuTraceMacroIndirectDrawCount, drawTopology, count, stride, indirectBuffer.size());

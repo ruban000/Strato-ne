@@ -27,7 +27,7 @@ namespace skyline {
             Disabled, // A special log level that disables all logging, must be the last log level
         };
 
-        constexpr static size_t LogQueueSize{1024}; //!< The size of the log message queue
+        constexpr static size_t LogQueueSize{8192}; //!< The size of the log message queue
 
         /**
          * @brief Initializes the logger with the given log level and file path

@@ -76,7 +76,7 @@ namespace skyline {
      * @brief The implementation class of the logger, holds instance data and the writer thread
      */
     class AsyncLogger::Impl {
-        static constexpr size_t MaxLogFileSize{32 * 1024 * 1024}; //!< The maximum size of the log file on disk before it is rotated once and then closed for the rest of the session
+        static constexpr size_t MaxLogFileSize{128 * 1024 * 1024}; //!< The maximum size of the log file on disk before it is rotated once and then closed for the rest of the session
 
         std::mutex fileMutex; //!< Synchronizes write operations to the log file
         std::ofstream logFile; //!< An output stream to the log file

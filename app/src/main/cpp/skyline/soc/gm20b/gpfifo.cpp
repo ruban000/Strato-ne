@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright © 2020 Skyline Team and Contributors (https://github.com/skyline-emu/)
 
+#include <atomic>
 #include <gpu.h>
 #include <common/signal.h>
 #include <common/settings.h>
@@ -90,6 +91,11 @@ namespace skyline::soc::gm20b {
         thread(std::thread(&ChannelGpfifo::Run, this)) {}
 
     void ChannelGpfifo::SendFull(u32 method, GpfifoArgument argument, SubchannelId subChannel, bool lastCall) {
+        static std::atomic<u64> traceDispatchSequence{};
+        const u64 traceSequence{traceDispatchSequence.fetch_add(1, std::memory_order_relaxed) + 1};
+        LOGI("GPU trace: dispatch enter seq={} method=0x{:03X} subchannel={} argument=0x{:08X} last={} route={}",
+             traceSequence, method, static_cast<u32>(subChannel), *argument, lastCall,
+             method < engine::GPFIFO::RegisterCount ? "GPFIFO" : method < engine::EngineMethodsEnd ? "PURE" : "MACRO");
         if (method < engine::GPFIFO::RegisterCount) {
             gpfifoEngine.CallMethod(method, *argument);
         } else if (method < engine::EngineMethodsEnd) { [[likely]]
@@ -116,6 +122,10 @@ namespace skyline::soc::gm20b {
     }
 
     void ChannelGpfifo::SendPure(u32 method, u32 argument, SubchannelId subChannel) {
+        static std::atomic<u64> tracePureSequence{};
+        const u64 traceSequence{tracePureSequence.fetch_add(1, std::memory_order_relaxed) + 1};
+        LOGI("GPU trace: pure dispatch seq={} method=0x{:03X} subchannel={} argument=0x{:08X}",
+             traceSequence, method, static_cast<u32>(subChannel), argument);
         if (subChannel == SubchannelId::ThreeD) [[likely]] {
             channelCtx.maxwell3D.CallMethod(method, argument);
             return;
@@ -252,7 +262,7 @@ namespace skyline::soc::gm20b {
             PushBufferMethodHeader methodHeader{.raw = *entry};
 
             static u32 gpuTracePushbufferHeaderCount{};
-            if (gpuTracePushbufferHeaderCount < 1024) {
+            if (gpuTracePushbufferHeaderCount < 100000) {
                 const u32 traceMethodAddress{static_cast<u32>(methodHeader.methodAddress)};
                 const u32 traceSubchannel{static_cast<u32>(methodHeader.methodSubChannel)};
                 const u32 traceSecOp{static_cast<u32>(methodHeader.secOp)};
