@@ -133,8 +133,11 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
                      static_cast<u32>(registers.renderEnable->mode),
                      deferredDraw.drawCount, deferredDraw.instanceCount);
             }
-            if (renderEnabled)
+            if (renderEnabled) {
+                LOGI("GPU trace: Maxwell3D dispatching draw to interconnect (indexed: {}, count: {}, instances: {})",
+                     deferredDraw.indexed, deferredDraw.drawCount, deferredDraw.instanceCount);
                 interconnect.Draw(deferredDraw.drawTopology, *registers.streamOutputEnable, deferredDraw.indexed, deferredDraw.drawCount, deferredDraw.drawFirst, deferredDraw.instanceCount, deferredDraw.drawBaseVertex, deferredDraw.drawBaseInstance);
+            }
             deferredDraw.instanceCount = 1;
         }
     }
@@ -209,6 +212,10 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
                     default:
                         // When a method other than constant buffer update is called submit our submit the previously built-up update as a batch
                         registers.raw[method] = origRegisterValue;
+                        LOGI("GPU trace: Maxwell3D constant buffer flush (selector: 0x{:08X}, offset: 0x{:X}, words: {})",
+                             registers.raw[0x8E0], batchLoadConstantBuffer.startOffset, batchLoadConstantBuffer.buffer.size());
+                        LOGI("GPU trace: Maxwell3D constant buffer flush (selector: 0x{:08X}, offset: 0x{:X}, words: {})",
+                             registers.raw[0x8E0], batchLoadConstantBuffer.startOffset, batchLoadConstantBuffer.buffer.size());
                         interconnect.DisableQuickConstantBufferBind();
                         interconnect.LoadConstantBuffer(batchLoadConstantBuffer.buffer, batchLoadConstantBuffer.startOffset);
                         batchEnableState.constantBufferActive = false;
@@ -550,6 +557,8 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
         FlushDeferredDraw();
 
         if (batchEnableState.constantBufferActive) {
+            LOGI("GPU trace: Maxwell3D constant buffer flush on engine state (selector: 0x{:08X}, offset: 0x{:X}, words: {})",
+                 registers.raw[0x8E0], batchLoadConstantBuffer.startOffset, batchLoadConstantBuffer.buffer.size());
             interconnect.LoadConstantBuffer(batchLoadConstantBuffer.buffer, batchLoadConstantBuffer.startOffset);
             batchEnableState.constantBufferActive = false;
             batchLoadConstantBuffer.Reset();
