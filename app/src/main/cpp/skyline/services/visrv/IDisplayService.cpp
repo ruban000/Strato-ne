@@ -11,6 +11,7 @@ namespace skyline::service::visrv {
     Result IDisplayService::CreateStrayLayer(type::KSession &session, ipc::IpcRequest &request, ipc::IpcResponse &response) {
         request.Skip<u64>(); // VI Layer flags
         auto displayId{request.Pop<hosbinder::DisplayId>()};
+        LOGI("VI trace: CreateStrayLayer requested on display={}", hosbinder::ToString(displayId));
 
         auto layerId{hosbinder->CreateLayer(displayId)};
         response.Push(layerId);
@@ -25,6 +26,7 @@ namespace skyline::service::visrv {
 
     Result IDisplayService::DestroyStrayLayer(type::KSession &session, ipc::IpcRequest &request, ipc::IpcResponse &response) {
         auto layerId{request.Pop<u64>()};
+        LOGI("VI trace: DestroyStrayLayer requested: layer={}", layerId);
         LOGD("Destroying Stray Layer #{}", layerId);
 
         hosbinder->CloseLayer(layerId);
