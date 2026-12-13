@@ -531,8 +531,14 @@ namespace skyline::kernel::type {
     Result KProcess::SignalToAddress(u32 *address, u32 value, i32 amount, SignalType type) {
         TRACE_EVENT_FMT("kernel", "SignalToAddress {}", fmt::ptr(address));
 
+        static std::atomic<u32> traceCount{};
+        const u32 traceId{traceCount.fetch_add(1, std::memory_order_relaxed)};
+        const bool trace{traceId < 256};
+
         std::scoped_lock lock{syncWaiterMutex};
         auto queue{syncWaiters.equal_range(address)};
+        if (trace)
+            LOGI("CPU sync trace: SignalToAddress queue #{} address={} queued={} amount={}", traceId + 1, fmt::ptr(address), std::distance(queue.first, queue.second), amount);
 
         if (type != SignalType::Signal) {
             u32 newValue{value};
@@ -573,6 +579,8 @@ namespace skyline::kernel::type {
 
             syncWaiters.erase(it);
             state.scheduler->InsertThread(thread);
+            if (trace)
+                LOGI("CPU sync trace: SignalToAddress woke/scheduled tid={} address={}", thread->id, fmt::ptr(address));
 
             if (--waiterCount == 0 && amount > 0)
                 break;
