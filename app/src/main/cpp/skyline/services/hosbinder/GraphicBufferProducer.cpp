@@ -129,11 +129,12 @@ namespace skyline::service::hosbinder {
         format = (format != AndroidPixelFormat::None) ? format : defaultFormat;
 
         auto &graphicBuffer{buffer->graphicBuffer};
-        if (!graphicBuffer)
-            // Horizon OS doesn't ever allocate memory for the buffers on the GraphicBufferProducer end
-            // All buffers must be preallocated on the client application and attached to an Android buffer using SetPreallocatedBuffer
+        if (!graphicBuffer) {
+            LOGE("VI trace: DequeueBuffer rejected slot={} because no GraphicBuffer is attached (active_slots={}, preallocated_slots={})", slot, activeSlotCount, preallocatedBufferCount);
             return AndroidStatus::NoMemory;
+        }
 
+        LOGI("VI trace: DequeueBuffer selected slot={} buffer={}x{} format={} usage=0x{:X}; requested={}x{} format={} usage=0x{:X}", slot, graphicBuffer->width, graphicBuffer->height, ToString(graphicBuffer->format), graphicBuffer->usage, width, height, ToString(format), usage);
         if (graphicBuffer->format != format || graphicBuffer->width != width || graphicBuffer->height != height || (graphicBuffer->usage & usage) != usage) {
             LOGW("Buffer which has been dequeued isn't compatible with the supplied parameters: Dimensions: {}x{}={}x{}, Format: {}={}, Usage: 0x{:X}=0x{:X}", width, height, graphicBuffer->width, graphicBuffer->height, ToString(format), ToString(graphicBuffer->format), usage, graphicBuffer->usage);
             // Nintendo doesn't deallocate the slot which was picked in here and reallocate it as a compatible buffer
@@ -144,6 +145,7 @@ namespace skyline::service::hosbinder {
         buffer->state = BufferState::Dequeued;
         fence = buffer->fence; // We just let the presentation engine return a buffer which is ready to be written into, there is no need for further synchronization
 
+        LOGI("VI trace: DequeueBuffer accepted slot={} dimensions={}x{} format={} usage=0x{:X}", slot, width, height, ToString(format), usage);
         LOGD("#{} - Dimensions: {}x{}, Format: {}, Usage: 0x{:X}, Is Async: {}", slot, width, height, ToString(format), usage, async);
         return AndroidStatus::Ok;
     }
@@ -549,6 +551,7 @@ namespace skyline::service::hosbinder {
 
     AndroidStatus GraphicBufferProducer::SetPreallocatedBuffer(i32 slot, const GraphicBuffer *graphicBuffer) {
         std::scoped_lock lock(mutex);
+        LOGI("VI trace: SetPreallocatedBuffer request slot={} supplied={}", slot, graphicBuffer != nullptr);
         if (slot < 0 || slot >= MaxSlotCount) [[unlikely]] {
             LOGW("#{} was out of range", slot);
             return AndroidStatus::BadValue;
@@ -594,6 +597,7 @@ namespace skyline::service::hosbinder {
         preallocatedBufferCount = static_cast<u8>(std::count_if(queue.begin(), queue.end(), [](const BufferSlot &slot) { return slot.graphicBuffer && slot.isPreallocated; }));
         activeSlotCount = static_cast<u8>(std::count_if(queue.begin(), queue.end(), [](const BufferSlot &slot) { return slot.graphicBuffer != nullptr; }));
 
+        LOGI("VI trace: SetPreallocatedBuffer accepted slot={} supplied={} dimensions={}x{} format={} usage=0x{:X} active_slots={} preallocated_slots={}", slot, graphicBuffer != nullptr, graphicBuffer ? graphicBuffer->width : 0, graphicBuffer ? graphicBuffer->height : 0, graphicBuffer ? ToString(graphicBuffer->format) : "None", graphicBuffer ? graphicBuffer->usage : 0, activeSlotCount, preallocatedBufferCount);
         bufferEvent->Signal();
 
         return AndroidStatus::Ok;
