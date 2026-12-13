@@ -19,6 +19,7 @@ namespace skyline::service::hosbinder {
             throw exception("Transaction on unknown binder object: #{}", binderHandle);
 
         auto code{request.Pop<GraphicBufferProducer::TransactionCode>()};
+        LOGI("VI trace: Binder TransactParcel handle={} code={} layer_present={}", binderHandle, static_cast<u32>(code), static_cast<bool>(layer));
 
         Parcel in(request.inputBuf.at(0), state, true);
         Parcel out(state);
@@ -105,12 +106,14 @@ namespace skyline::service::hosbinder {
         if (displayId != DisplayId::Null && displayId != newDisplayId)
             throw exception("Opening a new display ({}) prior to closing opened display ({})", name, ToString(displayId));
 
+        LOGI("VI trace: display opened: {}", ToString(newDisplayId));
         return displayId = newDisplayId;
     }
 
     void IHOSBinderDriver::CloseDisplay(DisplayId id) {
         if (displayId != id)
             throw exception("Closing an unopened display: {} (Currently open display: {})", ToString(id), ToString(displayId));
+        LOGI("VI trace: display closed: {}", ToString(id));
         displayId = DisplayId::Null;
     }
 
@@ -118,12 +121,13 @@ namespace skyline::service::hosbinder {
         if (pDisplayId != displayId)
             throw exception("Creating layer on unopened display: '{}'", ToString(pDisplayId));
         else if (!layer) {
+            LOGI("VI trace: creating GraphicBufferProducer layer on display={}", ToString(pDisplayId));
             layerStrongReferenceCount = InitialStrongReferenceCount;
             layerWeakReferenceCount = 0;
             layer = std::make_shared<GraphicBufferProducer>(state, nvMap);
         }
         else // Ignore new layer creations if one already exists
-            LOGW("Creation of multiple layers is not supported. Ignoring creation of new layers.");
+            LOGW("VI trace: additional layer requested on display={}; only one layer is supported", ToString(pDisplayId));
 
         return DefaultLayerId;
     }
@@ -136,6 +140,7 @@ namespace skyline::service::hosbinder {
         else if (!layer)
             throw exception("Opening layer #{} prior to creation or after destruction", layerId);
 
+        LOGI("VI trace: opening Binder layer: display={} layer={}", ToString(pDisplayId), layerId);
         Parcel parcel(state);
         // Flat Binder with the layer's IGraphicBufferProducer
         // https://cs.android.com/android/platform/superproject/+/android-5.1.1_r38:bionic/libc/kernel/uapi/linux/binder.h;l=47-57
