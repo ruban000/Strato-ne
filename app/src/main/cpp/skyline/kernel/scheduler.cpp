@@ -53,12 +53,18 @@ namespace skyline::kernel {
                         if (threadIterator != candidateCore.queue.cend()) {
                             const auto &runningThread{*threadIterator};
                             timeslice += [&]() {
-                                if (runningThread->averageTimeslice)
-                                    return std::min(runningThread->averageTimeslice - (util::GetTimeTicks() - runningThread->timesliceStart), 1UL);
-                                else if (runningThread->timesliceStart)
+                                if (runningThread->averageTimeslice) {
+                                    if (!runningThread->timesliceStart)
+                                        return runningThread->averageTimeslice;
+
+                                    const u64 now{util::GetTimeTicks()};
+                                    const u64 elapsed{now >= runningThread->timesliceStart ? now - runningThread->timesliceStart : 0};
+                                    return runningThread->averageTimeslice > elapsed ? runningThread->averageTimeslice - elapsed : 1UL;
+                                } else if (runningThread->timesliceStart) {
                                     return util::GetTimeTicks() - runningThread->timesliceStart;
-                                else
+                                } else {
                                     return 1UL;
+                                }
                             }();
 
                             while (++threadIterator != candidateCore.queue.cend()) {
