@@ -14,9 +14,22 @@ namespace skyline::soc::gm20b::engine {
         writeOffset = 0;
         size_t targetSizeWords{(state.lineCount * util::AlignUp(state.lineLengthIn, 4)) / 4};
         buffer.resize(targetSizeWords);
+        static u32 gpuTraceI2mLaunchCount{};
+        if (gpuTraceI2mLaunchCount < 128) {
+            LOGI("GPU trace: I2M DMA launch #{} (dst: 0x{:X}, line length: 0x{:X}, lines: {}, expected words: {}, layout: {}, dst dimensions: {}x{}x{}, pitch: 0x{:X})",
+                 ++gpuTraceI2mLaunchCount, u64{state.offsetOut}, state.lineLengthIn, state.lineCount,
+                 targetSizeWords, static_cast<u32>(state.launchDma.layout),
+                 state.dstWidth, state.dstHeight, state.dstDepth, state.pitchOut);
+        }
     }
 
     void Inline2MemoryBackend::CompleteDma(Inline2MemoryBackend::RegisterState &state) {
+        static u32 gpuTraceI2mCompleteCount{};
+        if (gpuTraceI2mCompleteCount < 128) {
+            LOGI("GPU trace: I2M DMA complete #{} (dst: 0x{:X}, received words: {}, expected words: {}, layout: {}, completion: {})",
+                 ++gpuTraceI2mCompleteCount, u64{state.offsetOut}, writeOffset, buffer.size(),
+                 static_cast<u32>(state.launchDma.layout), static_cast<u32>(state.launchDma.completion));
+        }
         if (state.launchDma.completion == RegisterState::DmaCompletionType::ReleaseSemaphore)
             throw exception("Semaphore release on I2M completion is not supported!");
 
