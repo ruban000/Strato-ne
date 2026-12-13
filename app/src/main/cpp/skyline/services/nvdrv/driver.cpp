@@ -106,9 +106,20 @@ namespace skyline::service::nvdrv {
     NvResult Driver::Ioctl(FileDescriptor fd, IoctlDescriptor cmd, span<u8> buffer) {
         try {
             std::shared_lock lock(deviceMutex);
-            LOGD("fd: {}, cmd: 0x{:X}, device: {}", fd, cmd.raw, devices.at(fd)->GetName());
+            auto &device{*devices.at(fd)};
+            const auto &deviceName{device.GetName()};
+            const bool traceGpuChannel{deviceName.find("GpuChannel") != std::string::npos ||
+                                        deviceName.find("Host1xChannel") != std::string::npos};
+            LOGD("fd: {}, cmd: 0x{:X}, device: {}", fd, cmd.raw, deviceName);
             TRACE_EVENT("service", "Ioctl", "fd", fd, "cmd", cmd.raw);
-            return ConvertResult(LogIoctlResult(devices.at(fd)->Ioctl(cmd, buffer), cmd.raw));
+            if (traceGpuChannel)
+                LOGI("GPU trace: nvdrv ioctl enter api=Ioctl fd={} device={} cmd=0x{:08X} size={}",
+                     fd, deviceName, cmd.raw, buffer.size());
+            const auto result{LogIoctlResult(device.Ioctl(cmd, buffer), cmd.raw)};
+            if (traceGpuChannel)
+                LOGI("GPU trace: nvdrv ioctl exit api=Ioctl fd={} cmd=0x{:08X} result={}",
+                     fd, cmd.raw, static_cast<i32>(result));
+            return ConvertResult(result);
         } catch (const std::out_of_range &) {
             throw exception("Ioctl was called with invalid fd: {}", fd);
         }
@@ -117,9 +128,20 @@ namespace skyline::service::nvdrv {
     NvResult Driver::Ioctl2(FileDescriptor fd, IoctlDescriptor cmd, span<u8> buffer, span<u8> inlineBuffer) {
         try {
             std::shared_lock lock(deviceMutex);
-            LOGD("fd: {}, cmd: 0x{:X}, device: {}", fd, cmd.raw, devices.at(fd)->GetName());
+            auto &device{*devices.at(fd)};
+            const auto &deviceName{device.GetName()};
+            const bool traceGpuChannel{deviceName.find("GpuChannel") != std::string::npos ||
+                                        deviceName.find("Host1xChannel") != std::string::npos};
+            LOGD("fd: {}, cmd: 0x{:X}, device: {}", fd, cmd.raw, deviceName);
             TRACE_EVENT("service", "Ioctl", "fd", fd, "cmd", cmd.raw);
-            return ConvertResult(LogIoctlResult(devices.at(fd)->Ioctl2(cmd, buffer, inlineBuffer), cmd.raw));
+            if (traceGpuChannel)
+                LOGI("GPU trace: nvdrv ioctl enter api=Ioctl2 fd={} device={} cmd=0x{:08X} size={} inlineSize={}",
+                     fd, deviceName, cmd.raw, buffer.size(), inlineBuffer.size());
+            const auto result{LogIoctlResult(device.Ioctl2(cmd, buffer, inlineBuffer), cmd.raw)};
+            if (traceGpuChannel)
+                LOGI("GPU trace: nvdrv ioctl exit api=Ioctl2 fd={} cmd=0x{:08X} result={}",
+                     fd, cmd.raw, static_cast<i32>(result));
+            return ConvertResult(result);
         } catch (const std::out_of_range &) {
             throw exception("Ioctl2 was called with invalid fd: {}", fd);
         }
@@ -128,9 +150,20 @@ namespace skyline::service::nvdrv {
     NvResult Driver::Ioctl3(FileDescriptor fd, IoctlDescriptor cmd, span<u8> buffer, span<u8> inlineBuffer) {
         try {
             std::shared_lock lock(deviceMutex);
-            LOGD("fd: {}, cmd: 0x{:X}, device: {}", fd, cmd.raw, devices.at(fd)->GetName());
+            auto &device{*devices.at(fd)};
+            const auto &deviceName{device.GetName()};
+            const bool traceGpuChannel{deviceName.find("GpuChannel") != std::string::npos ||
+                                        deviceName.find("Host1xChannel") != std::string::npos};
+            LOGD("fd: {}, cmd: 0x{:X}, device: {}", fd, cmd.raw, deviceName);
             TRACE_EVENT("service", "Ioctl", "fd", fd, "cmd", cmd.raw);
-            return ConvertResult(LogIoctlResult(devices.at(fd)->Ioctl3(cmd, buffer, inlineBuffer), cmd.raw));
+            if (traceGpuChannel)
+                LOGI("GPU trace: nvdrv ioctl enter api=Ioctl3 fd={} device={} cmd=0x{:08X} size={} inlineSize={}",
+                     fd, deviceName, cmd.raw, buffer.size(), inlineBuffer.size());
+            const auto result{LogIoctlResult(device.Ioctl3(cmd, buffer, inlineBuffer), cmd.raw)};
+            if (traceGpuChannel)
+                LOGI("GPU trace: nvdrv ioctl exit api=Ioctl3 fd={} cmd=0x{:08X} result={}",
+                     fd, cmd.raw, static_cast<i32>(result));
+            return ConvertResult(result);
         } catch (const std::out_of_range &) {
             throw exception("Ioctl3 was called with invalid fd: {}", fd);
         }
