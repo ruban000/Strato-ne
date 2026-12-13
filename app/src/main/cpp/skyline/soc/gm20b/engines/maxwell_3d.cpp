@@ -283,8 +283,7 @@ namespace skyline::soc::gm20b::engine::maxwell3d {
             }
         }
 
-        if (!redundant)
-            dirtyManager.MarkDirty(method);
+        dirtyManager.MarkDirty(method);
 
         switch (method) {
             ENGINE_STRUCT_CASE(mme, instructionRamLoad, {
