@@ -13,6 +13,7 @@ namespace skyline::kernel::type {
     class KSyncObject : public KObject {
       public:
         inline static std::mutex syncObjectMutex; //!< A global lock used for locking all signalling to avoid races
+        inline static std::atomic<const KSyncObject *> tracedWaitObject{}; //!< Object currently being traced by WaitSynchronization
         std::list<std::shared_ptr<KThread>> syncObjectWaiters; //!< A list of threads waiting on this object to be signalled
         bool signalled; //!< If the current object is signalled (An object stays signalled till the signal has been explicitly reset)
 
