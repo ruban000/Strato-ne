@@ -695,9 +695,15 @@ namespace skyline::kernel::svc {
                 case type::KType::KProcess:
                 case type::KType::KThread:
                 case type::KType::KEvent:
-                case type::KType::KSession:
-                    objectTable.push_back(std::static_pointer_cast<type::KSyncObject>(object));
+                case type::KType::KSession: {
+                    auto syncObject{std::static_pointer_cast<type::KSyncObject>(object)};
+                    if (handle == 0xD02C) {
+                        type::KSyncObject::tracedWaitObject.store(syncObject.get(), std::memory_order_relaxed);
+                        LOGI("GPU trace: target wait handle=0x{:X} type={} object={} signalled={}", handle, static_cast<u32>(object->objectType), fmt::ptr(syncObject.get()), syncObject->signalled);
+                    }
+                    objectTable.push_back(std::move(syncObject));
                     break;
+                }
 
                 default: {
                     LOGD("An invalid handle was supplied: 0x{:X}", handle);
