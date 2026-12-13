@@ -84,6 +84,7 @@ namespace skyline::service::hosbinder {
     }
 
     AndroidStatus GraphicBufferProducer::DequeueBuffer(bool async, u32 width, u32 height, AndroidPixelFormat format, u32 usage, i32 &slot, std::optional<AndroidFence> &fence) {
+        LOGI("VI trace: DequeueBuffer request {}x{} format={} usage=0x{:X} async={}", width, height, ToString(format), usage, async);
         if ((width && !height) || (!width && height)) {
             LOGW("Dimensions {}x{} should be uniformly zero or non-zero", width, height);
             return AndroidStatus::BadValue;
@@ -252,6 +253,7 @@ namespace skyline::service::hosbinder {
     }
 
     AndroidStatus GraphicBufferProducer::QueueBuffer(i32 slot, i64 timestamp, bool isAutoTimestamp, AndroidRect crop, NativeWindowScalingMode scalingMode, NativeWindowTransform transform, NativeWindowTransform stickyTransform, bool async, u32 swapInterval, const AndroidFence &fence, u32 &width, u32 &height, NativeWindowTransform &transformHint, u32 &pendingBufferCount) {
+        LOGI("VI trace: QueueBuffer request slot={} timestamp={} crop=({},{}-{},{}), swap_interval={} async={}", slot, timestamp, crop.left, crop.top, crop.right, crop.bottom, swapInterval, async);
         switch (scalingMode) {
             case NativeWindowScalingMode::Freeze:
             case NativeWindowScalingMode::ScaleToWindow:
@@ -482,6 +484,7 @@ namespace skyline::service::hosbinder {
     }
 
     AndroidStatus GraphicBufferProducer::Connect(NativeWindowApi api, bool producerControlledByApp, u32 &width, u32 &height, NativeWindowTransform &transformHint, u32 &pendingBufferCount) {
+        LOGI("VI trace: GraphicBufferProducer Connect api={} producer_controlled={}", ToString(api), producerControlledByApp);
         std::scoped_lock lock(mutex);
         if (connectedApi != NativeWindowApi::None) [[unlikely]] {
             LOGW("Already connected to API '{}' while connection to '{}' is requested", ToString(connectedApi), ToString(api));
@@ -511,6 +514,7 @@ namespace skyline::service::hosbinder {
     }
 
     AndroidStatus GraphicBufferProducer::Disconnect(NativeWindowApi api) {
+        LOGI("VI trace: GraphicBufferProducer Disconnect api={}", ToString(api));
         std::scoped_lock lock(mutex);
 
         switch (api) {
@@ -596,6 +600,7 @@ namespace skyline::service::hosbinder {
     }
 
     void GraphicBufferProducer::OnTransact(TransactionCode code, Parcel &in, Parcel &out) {
+        LOGI("VI trace: GraphicBufferProducer transaction code={}", static_cast<u32>(code));
         switch (code) {
             case TransactionCode::RequestBuffer: {
                 GraphicBuffer *buffer{};
